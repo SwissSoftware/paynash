@@ -22,6 +22,10 @@ class _TablesScreenState extends State<TablesScreen> {
   List<TableGroupData> _groups = const [];
   String? _error;
 
+  /// The ids of the tables selected for deleting, or null outside of
+  /// selection mode (design D8).
+  Set<int>? _selected;
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +41,8 @@ class _TablesScreenState extends State<TablesScreen> {
           _tables = tables;
           _groups = groups;
           _error = null;
+          // Tables deleted meanwhile cannot stay selected.
+          _selected?.retainAll({for (final t in tables) t.id});
         });
       }
     } on ApiError catch (e) {
@@ -106,13 +112,6 @@ class _TablesScreenState extends State<TablesScreen> {
     await _load();
   }
 
-  String? _groupName(int? id) {
-    for (final g in _groups) {
-      if (g.id == id) return g.name;
-    }
-    return null;
-  }
-
   Future<void> _delete(TableData table) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -134,101 +133,254 @@ class _TablesScreenState extends State<TablesScreen> {
     await _run(() => widget.api.delete(table.id));
   }
 
-  List<Widget> _groupSection(BuildContext context) => [
-        ListTile(
-          title: Text('Groups', style: Theme.of(context).textTheme.titleMedium),
-          subtitle: const Text('Rows or areas; waiters pick tables by group'),
-          trailing: TextButton.icon(
-            key: const Key('group-add'),
-            onPressed: () => _openGroupForm(),
-            icon: const Icon(Icons.add),
-            label: const Text('Add group'),
-          ),
-        ),
-        for (final (i, g) in _groups.indexed)
-          ListTile(
-            key: Key('group-${g.id}'),
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(g.name),
-            onTap: () => _openGroupForm(g),
-            trailing: Row(
+  void _toggle(TableData table) => setState(() {
+        final selected = _selected ??= {};
+        if (!selected.remove(table.id)) selected.add(table.id);
+      });
+
+  /// Selects all [tables] of a section, or clears them when all are selected.
+  void _toggleAll(List<TableData> tables) => setState(() {
+        final selected = _selected ??= {};
+        final ids = [for (final t in tables) t.id];
+        if (ids.every(selected.contains)) {
+          selected.removeAll(ids);
+        } else {
+          selected.addAll(ids);
+        }
+      });
+
+  Future<void> _deleteSelected() async {
+    final ids = _selected?.toList() ?? const <int>[];
+    if (ids.isEmpty) return;
+    final count = ids.length == 1 ? '1 table' : '${ids.length} tables';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete $count?'),
+        content: const Text('Orders already sent keep their table number.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const Key('tables-delete-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _selected = null);
+    await _run(() => widget.api.deleteMany(ids));
+  }
+
+  /// True when all, false when none, null when some of [tables] are selected.
+  bool? _sectionState(List<TableData> tables) {
+    final selected = _selected ?? const <int>{};
+    final count = tables.where((t) => selected.contains(t.id)).length;
+    if (count == 0) return false;
+    return count == tables.length ? true : null;
+  }
+
+  /// The header of a group's section, or of "No group" when [group] is null.
+  Widget _sectionHeader(BuildContext context, TableGroupData? group, int index,
+      List<TableData> tables) {
+    final selecting = _selected != null;
+    final id = group == null ? 'none' : '${group.id}';
+    return ListTile(
+      key: Key('group-$id'),
+      leading: selecting
+          ? Checkbox(
+              key: Key('group-check-$id'),
+              tristate: true,
+              value: _sectionState(tables),
+              onChanged: tables.isEmpty ? null : (_) => _toggleAll(tables),
+            )
+          : Icon(group == null ? Icons.folder_off_outlined : Icons.folder_outlined),
+      title: Text(group?.name ?? 'No group',
+          style: Theme.of(context).textTheme.titleMedium),
+      subtitle: Text(switch (tables.length) {
+        0 => 'No tables',
+        1 => '1 table',
+        final n => '$n tables',
+      }),
+      onTap: selecting
+          ? (tables.isEmpty ? null : () => _toggleAll(tables))
+          : group == null
+              ? null
+              : () => _openGroupForm(group),
+      trailing: group == null || selecting
+          ? null
+          : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  key: Key('group-up-${g.id}'),
+                  key: Key('group-up-${group.id}'),
                   tooltip: 'Move up',
                   icon: const Icon(Icons.arrow_upward),
-                  onPressed: i == 0 ? null : () => _moveGroup(g, -1),
+                  onPressed: index == 0 ? null : () => _moveGroup(group, -1),
                 ),
                 IconButton(
-                  key: Key('group-down-${g.id}'),
+                  key: Key('group-down-${group.id}'),
                   tooltip: 'Move down',
                   icon: const Icon(Icons.arrow_downward),
-                  onPressed: i == _groups.length - 1 ? null : () => _moveGroup(g, 1),
+                  onPressed: index == _groups.length - 1 ? null : () => _moveGroup(group, 1),
                 ),
                 IconButton(
-                  key: Key('group-delete-${g.id}'),
-                  tooltip: 'Delete',
+                  key: Key('group-delete-${group.id}'),
+                  tooltip: 'Delete group',
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _deleteGroup(g),
+                  onPressed: () => _deleteGroup(group),
                 ),
               ],
             ),
-          ),
-        const Divider(),
-      ];
+    );
+  }
 
-  /// The table's group and whether it is inactive, e.g. "Row 1 · inactive".
-  Widget? _tableSubtitle(TableData t) {
-    final parts = [?_groupName(t.groupId), if (!t.active) 'inactive'];
-    return parts.isEmpty ? null : Text(parts.join(' · '), key: Key('table-subtitle-${t.number}'));
+  Widget _tableTile(TableData t) {
+    final selecting = _selected != null;
+    return ListTile(
+      key: Key('table-${t.number}'),
+      contentPadding: const EdgeInsets.only(left: 32, right: 16),
+      leading: selecting
+          ? Checkbox(
+              key: Key('table-check-${t.number}'),
+              value: _selected!.contains(t.id),
+              onChanged: (_) => _toggle(t),
+            )
+          : CircleAvatar(child: Text(t.number, maxLines: 1)),
+      title: Text(t.name ?? 'Table ${t.number}',
+          style: t.active ? null : const TextStyle(decoration: TextDecoration.lineThrough)),
+      subtitle: t.active ? null : Text('inactive', key: Key('table-subtitle-${t.number}')),
+      onTap: selecting ? () => _toggle(t) : () => _openForm(t),
+      onLongPress: selecting ? null : () => _toggle(t),
+      trailing: selecting
+          ? null
+          : IconButton(
+              key: Key('table-delete-${t.number}'),
+              tooltip: 'Delete',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _delete(t),
+            ),
+    );
+  }
+
+  /// One section per group in admin order, then "No group" if it has tables
+  /// (design D7). Tables keep the natural order of the list.
+  List<Widget> _sections(BuildContext context, List<TableData> tables) {
+    final groupIds = {for (final g in _groups) g.id};
+    final ungrouped = [
+      for (final t in tables)
+        if (!groupIds.contains(t.groupId)) t,
+    ];
+    return [
+      for (final (i, g) in _groups.indexed) ...() {
+        final members = [
+          for (final t in tables)
+            if (t.groupId == g.id) t,
+        ];
+        return [_sectionHeader(context, g, i, members), for (final t in members) _tableTile(t)];
+      }(),
+      if (ungrouped.isNotEmpty) ...[
+        _sectionHeader(context, null, -1, ungrouped),
+        for (final t in ungrouped) _tableTile(t),
+      ],
+    ];
+  }
+
+  Widget _toolbar() {
+    final selecting = _selected != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Row(
+        children: [
+          if (selecting)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Text('Tap tables or a group to select them',
+                  style: Theme.of(context).textTheme.bodyMedium),
+            )
+          else ...[
+            TextButton.icon(
+              key: const Key('table-select'),
+              onPressed: _tables?.isEmpty ?? true ? null : () => setState(() => _selected = {}),
+              icon: const Icon(Icons.checklist),
+              label: const Text('Select'),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              key: const Key('group-add'),
+              onPressed: () => _openGroupForm(),
+              icon: const Icon(Icons.add),
+              label: const Text('Add group'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget? _selectionBar() {
+    final selected = _selected;
+    if (selected == null) return null;
+    return SafeArea(
+      child: Material(
+        elevation: 8,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text('${selected.length} selected', key: const Key('tables-selected-count'))),
+              TextButton(
+                key: const Key('table-select-cancel'),
+                onPressed: () => setState(() => _selected = null),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                key: const Key('table-delete-selected'),
+                onPressed: selected.isEmpty ? null : _deleteSelected,
+                icon: const Icon(Icons.delete_outline),
+                label: Text('Delete ${selected.length}'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tables = _tables;
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('table-add'),
-        onPressed: () => _openForm(),
-        icon: const Icon(Icons.add),
-        label: const Text('Add table'),
-      ),
+      floatingActionButton: _selected != null
+          ? null
+          : FloatingActionButton.extended(
+              key: const Key('table-add'),
+              onPressed: () => _openForm(),
+              icon: const Icon(Icons.add),
+              label: const Text('Add table'),
+            ),
+      bottomNavigationBar: _selectionBar(),
       body: _error != null
           ? Center(child: Text(_error!))
           : tables == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(
-                      padding: const EdgeInsets.only(bottom: 88),
-                      children: [
-                        ..._groupSection(context),
-                        if (tables.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Center(
-                                child: Text(
-                                    'No tables yet. Waiters type the table by hand until you add some.')),
-                          ),
-                        for (final t in tables)
-                          ListTile(
-                            key: Key('table-${t.number}'),
-                            leading: CircleAvatar(child: Text(t.number, maxLines: 1)),
-                            title: Text(t.name ?? 'Table ${t.number}',
-                                style: t.active
-                                    ? null
-                                    : const TextStyle(
-                                        decoration: TextDecoration.lineThrough)),
-                            subtitle: _tableSubtitle(t),
-                            onTap: () => _openForm(t),
-                            trailing: IconButton(
-                              key: Key('table-delete-${t.number}'),
-                              tooltip: 'Delete',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () => _delete(t),
-                            ),
-                          ),
-                      ],
-                    ),
+                  padding: const EdgeInsets.only(bottom: 88),
+                  children: [
+                    _toolbar(),
+                    if (tables.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(
+                            child: Text(
+                                'No tables yet. Waiters type the table by hand until you add some.')),
+                      ),
+                    ..._sections(context, tables),
+                  ],
+                ),
     );
   }
 }

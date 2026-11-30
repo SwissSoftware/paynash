@@ -19,6 +19,10 @@ mixin Polling<T extends StatefulWidget> on State<T> {
   /// How often [poll] runs; screens that must react faster override it.
   Duration get pollEvery => pollInterval;
 
+  /// Whether to keep polling while another route covers this screen, e.g. a
+  /// bottom sheet of the screen itself that shows its data.
+  bool get pollWhileCovered => false;
+
   @override
   void initState() {
     super.initState();
@@ -29,7 +33,7 @@ mixin Polling<T extends StatefulWidget> on State<T> {
   bool get _visible {
     final route = ModalRoute.of(context);
     final app = SchedulerBinding.instance.lifecycleState;
-    return (route == null || route.isCurrent) && (app == null || app == AppLifecycleState.resumed);
+    return (route == null || route.isCurrent || pollWhileCovered) && (app == null || app == AppLifecycleState.resumed);
   }
 
   Future<void> _tick() async {

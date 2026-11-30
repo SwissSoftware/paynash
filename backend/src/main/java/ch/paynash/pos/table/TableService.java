@@ -3,6 +3,7 @@ package ch.paynash.pos.table;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
@@ -69,6 +70,15 @@ public class TableService {
 	public void delete(long id) {
 		get(id);
 		tables.delete(id);
+	}
+
+	/** Deletes all given tables in one transaction; ids that do not exist are skipped (design D8). */
+	@Transactional
+	public void deleteMany(List<Long> ids) {
+		if (ids == null || ids.isEmpty()) {
+			throw ApiException.validation("ids", "Choose at least one table");
+		}
+		tables.deleteAll(ids.stream().filter(Objects::nonNull).distinct().toList());
 	}
 
 	// --- groups (design D2)

@@ -48,7 +48,57 @@ An admin SHALL be able to set or clear the group of a table when creating or edi
 - **WHEN** an admin saves a table with a group that does not exist
 - **THEN** the system rejects it with a validation error on the group field and nothing changes
 
+### Requirement: Admin table list grouped by group
+The admin table list SHALL show the tables under their group: one section per group in the order set by the admin, each with its tables in natural number order, followed by a "No group" section with the tables without group. Groups without tables SHALL still be shown. The "No group" section SHALL be shown only when it has tables. Inactive tables SHALL be shown in their group, marked as inactive.
+
+#### Scenario: Tables under their groups
+- **WHEN** groups "Row 1" and "Row 2" exist in that order, tables "1" and "2" are in "Row 1", table "3" is in "Row 2", and table "T1" has no group
+- **THEN** the admin sees "Row 1" with "1", "2", then "Row 2" with "3", then "No group" with "T1"
+
+#### Scenario: Empty group shown
+- **WHEN** the group "Terrace" has no tables
+- **THEN** the admin still sees the section "Terrace", marked as having no tables, and can rename, move, or delete it
+
+#### Scenario: Reordering groups moves their tables
+- **WHEN** an admin moves "Row 2" above "Row 1"
+- **THEN** the section "Row 2" with its tables is shown before "Row 1"
+
+#### Scenario: Moving a table to another group
+- **WHEN** an admin changes the group of table "3" from "Row 2" to "Row 1"
+- **THEN** table "3" is shown in the section "Row 1" after reloading the list
+
 ## MODIFIED Requirements
+
+### Requirement: Delete tables
+An admin SHALL be able to delete a table permanently, and SHALL be able to select several tables, also all tables of a group at once, and delete them together after one confirmation. Deleting several tables SHALL delete all of them or none. Tables that no longer exist SHALL be skipped. Deleting a table SHALL NOT change orders already sent, their tickets, or the CSV export, which keep the table number they were sent with.
+
+#### Scenario: Delete a table
+- **WHEN** an admin deletes table "8"
+- **THEN** the table disappears from the admin and waiter lists, and its number can be used for a new table
+
+#### Scenario: Past orders keep their table
+- **WHEN** orders were sent for table "8" and an admin deletes it
+- **THEN** those orders still show table "8" in the order history and the CSV export
+
+#### Scenario: Delete several tables
+- **WHEN** an admin selects tables "3", "7", and "T1", and confirms deleting 3 tables
+- **THEN** all three tables disappear from the admin and waiter lists, and all other tables stay
+
+#### Scenario: Select all tables of a group
+- **WHEN** the group "Terrace" has tables "T1", "T2", "T3" and the admin selects the group's checkbox
+- **THEN** "T1", "T2", and "T3" are selected, and deleting them leaves the group "Terrace" empty but still existing
+
+#### Scenario: Cancel deleting several tables
+- **WHEN** an admin selects 3 tables and cancels the confirmation
+- **THEN** no table is deleted
+
+#### Scenario: A selected table was already deleted
+- **WHEN** an admin deletes tables "3" and "7", and table "7" was deleted meanwhile by another admin
+- **THEN** table "3" is deleted and no error is shown
+
+#### Scenario: Nothing selected
+- **WHEN** a request to delete several tables contains no table
+- **THEN** the system rejects it with a validation error and nothing changes
 
 ### Requirement: Waiter table list
 A logged-in waiter or admin SHALL be able to fetch the list of active tables, sorted by number with numbers compared numerically where possible ("2" before "10"). Each entry SHALL show the number, the name if set, and the group if set. The list SHALL also return the table groups in the order set by the admin.
@@ -66,6 +116,10 @@ Only admins SHALL be able to create, edit, deactivate, reactivate, or delete tab
 
 #### Scenario: Waiter cannot change tables
 - **WHEN** a waiter tries to create, edit, or delete a table
+- **THEN** the system rejects the request with 403 Forbidden and nothing changes
+
+#### Scenario: Waiter cannot delete several tables
+- **WHEN** a waiter tries to delete several tables at once
 - **THEN** the system rejects the request with 403 Forbidden and nothing changes
 
 #### Scenario: Waiter cannot change table groups

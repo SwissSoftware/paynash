@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:paynash_pos/orders/polling.dart';
 
 import 'support/app_harness.dart';
+import 'support/table_picker.dart';
 
 /// Logs in with a Cola on the menu; Anna is a waiter, Boss an admin.
 Future<(AppHarness, int)> start(WidgetTester tester,
@@ -53,15 +54,37 @@ Future<void> chooseGroup(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+/// The key of the section header right above table [number]: `group-<id>` or
+/// `group-none`.
+String sectionOf(WidgetTester tester, String number) {
+  final y = tester.getTopLeft(find.byKey(Key('table-$number'))).dy;
+  String? best;
+  var bestY = double.negativeInfinity;
+  for (final e in find
+      .byWidgetPredicate((w) => w is ListTile && RegExp(r"^\[<'group-(\d+|none)'>\]$").hasMatch('${w.key}'))
+      .evaluate()) {
+    final key = (e.widget.key! as ValueKey<String>).value;
+    final top = tester.getTopLeft(find.byKey(Key(key))).dy;
+    if (top < y && top > bestY) {
+      bestY = top;
+      best = key;
+    }
+  }
+  return best!;
+}
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+}
+
 Finder chip(String number) => find.byKey(Key('table-chip-$number'));
 
 bool chipSelected(WidgetTester tester, String number) =>
     tester.widget<ChoiceChip>(chip(number)).selected;
 
-String tableText(WidgetTester tester) =>
-    tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text;
-
 Future<void> sendCola(WidgetTester tester, int cola) async {
+  await closePicker(tester);
   await tester.tap(find.byKey(Key('menu-tile-$cola')));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('order-send')));
@@ -109,6 +132,7 @@ void main() {
       expect(find.text('inactive'), findsOneWidget);
       await tester.tap(find.text('New order'));
       await tester.pumpAndSettle();
+      await openPicker(tester);
       expect(chip('T1'), findsNothing);
     });
 
@@ -180,15 +204,14 @@ void main() {
       await saveTable(tester);
 
       expect(app.backend.tables.single['groupId'], row1);
-      expect(find.byKey(const Key('table-subtitle-12')), findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const Key('table-subtitle-12'))).data, 'Row 1');
+      expect(sectionOf(tester, '12'), 'group-$row1');
 
       await tester.tap(find.byKey(const Key('table-12')));
       await tester.pumpAndSettle();
       await chooseGroup(tester, 'No group');
       await saveTable(tester);
       expect(app.backend.tables.single['groupId'], isNull);
-      expect(find.byKey(const Key('table-subtitle-12')), findsNothing);
+      expect(sectionOf(tester, '12'), 'group-none');
     });
 
     testWidgets('creates a table in a group', (tester) async {
@@ -209,7 +232,7 @@ void main() {
       final terrace = app.backend.addTableGroup('Terrace');
       app.backend.addTable('T1', groupId: terrace);
       await openTables(tester);
-      expect(tester.widget<Text>(find.byKey(const Key('table-subtitle-T1'))).data, 'Terrace');
+      expect(sectionOf(tester, 'T1'), 'group-$terrace');
 
       await tester.tap(find.byKey(Key('group-delete-$terrace')));
       await tester.pumpAndSettle();
@@ -225,7 +248,138 @@ void main() {
       expect(app.backend.tableGroups, isEmpty);
       expect(app.backend.tables.single['groupId'], isNull);
       expect(find.byKey(const Key('table-T1')), findsOneWidget);
-      expect(find.byKey(const Key('table-subtitle-T1')), findsNothing);
+      expect(sectionOf(tester, 'T1'), 'group-none');
+    });
+
+    testWidgets('lists tables under their group in group order, ungrouped last', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final b = app.backend;
+      final row1 = b.addTableGroup('Row 1');
+      final row2 = b.addTableGroup('Row 2');
+      b
+        ..addTable('T1')
+        ..addTable('3', groupId: row2)
+        ..addTable('2', groupId: row1)
+        ..addTable('1', groupId: row1);
+      await openTables(tester);
+
+      expect(sectionOf(tester, '1'), 'group-$row1');
+      expect(sectionOf(tester, '2'), 'group-$row1');
+      expect(sectionOf(tester, '3'), 'group-$row2');
+      expect(sectionOf(tester, 'T1'), 'group-none');
+      double y(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+      expect(y('table-1'), lessThan(y('table-2')));
+      expect(y('group-$row1'), lessThan(y('group-$row2')));
+      expect(y('group-$row2'), lessThan(y('group-none')));
+    });
+
+    testWidgets('an empty group is shown and No group only with tables', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final terrace = app.backend.addTableGroup('Terrace');
+      final row1 = app.backend.addTableGroup('Row 1');
+      app.backend.addTable('1', groupId: row1);
+      await openTables(tester);
+
+      expect(find.byKey(Key('group-$terrace')), findsOneWidget);
+      expect(find.text('No tables'), findsOneWidget);
+      expect(find.byKey(Key('group-delete-$terrace')), findsOneWidget);
+      expect(find.byKey(const Key('group-none')), findsNothing);
+    });
+
+    testWidgets('moving a group moves its tables', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final row1 = app.backend.addTableGroup('Row 1');
+      final row2 = app.backend.addTableGroup('Row 2');
+      app.backend
+        ..addTable('1', groupId: row1)
+        ..addTable('3', groupId: row2);
+      await openTables(tester);
+      double y(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+      expect(y('table-1'), lessThan(y('table-3')));
+
+      await tapKey(tester, 'group-up-$row2');
+
+      expect(y('table-3'), lessThan(y('table-1')));
+      expect(sectionOf(tester, '3'), 'group-$row2');
+    });
+
+    testWidgets('deletes several selected tables after one confirmation', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final b = app.backend;
+      final row1 = b.addTableGroup('Row 1');
+      for (final n in ['3', '5', '7']) {
+        b.addTable(n, groupId: row1);
+      }
+      b.addTable('T1');
+      await openTables(tester);
+
+      await tapKey(tester, 'table-select');
+      expect(find.byKey(const Key('table-add')), findsNothing);
+      await tapKey(tester, 'table-3');
+      await tapKey(tester, 'table-check-7');
+      await tapKey(tester, 'table-T1');
+      expect(find.text('3 selected'), findsOneWidget);
+      // Tapping a row selects it instead of opening the edit dialog.
+      expect(find.byKey(const Key('table-save')), findsNothing);
+
+      await tapKey(tester, 'table-delete-selected');
+      expect(find.text('Delete 3 tables?'), findsOneWidget);
+      await tapKey(tester, 'tables-delete-confirm');
+
+      expect(b.tables.map((t) => t['number']), ['5']);
+      expect(find.byKey(const Key('table-5')), findsOneWidget);
+      expect(find.byKey(const Key('table-3')), findsNothing);
+      expect(find.byKey(const Key('table-delete-selected')), findsNothing);
+      expect(find.byKey(const Key('table-add')), findsOneWidget);
+    });
+
+    testWidgets('the group checkbox selects all its tables, the group stays', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final b = app.backend;
+      final terrace = b.addTableGroup('Terrace');
+      for (final n in ['T1', 'T2', 'T3']) {
+        b.addTable(n, groupId: terrace);
+      }
+      b.addTable('1');
+      await openTables(tester);
+
+      // A long press also starts selecting.
+      await tester.longPress(find.byKey(const Key('table-T1')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byKey(Key('group-check-$terrace'))).value, isNull);
+      await tapKey(tester, 'group-check-$terrace');
+      expect(tester.widget<Checkbox>(find.byKey(Key('group-check-$terrace'))).value, isTrue);
+      expect(find.text('3 selected'), findsOneWidget);
+
+      await tapKey(tester, 'table-delete-selected');
+      await tapKey(tester, 'tables-delete-confirm');
+
+      expect(b.tables.map((t) => t['number']), ['1']);
+      expect(b.tableGroups, hasLength(1));
+      expect(find.byKey(Key('group-$terrace')), findsOneWidget);
+      expect(find.text('No tables'), findsOneWidget);
+    });
+
+    testWidgets('cancelling the confirmation deletes nothing', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      app.backend
+        ..addTable('1')
+        ..addTable('2');
+      await openTables(tester);
+
+      await tapKey(tester, 'table-select');
+      await tapKey(tester, 'group-check-none');
+      await tapKey(tester, 'table-delete-selected');
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+
+      expect(app.backend.tables, hasLength(2));
+      expect(find.text('2 selected'), findsOneWidget);
+
+      await tapKey(tester, 'table-select-cancel');
+      expect(find.byKey(const Key('table-delete-selected')), findsNothing);
+      await tapKey(tester, 'table-1');
+      expect(find.byKey(const Key('table-save')), findsOneWidget);
     });
 
     testWidgets('waiters do not see the tables section', (tester) async {
@@ -243,6 +397,7 @@ void main() {
         ..addTable('3', active: false);
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();
+      await openPicker(tester);
 
       expect(find.text('Window'), findsOneWidget);
       expect(chip('3'), findsNothing);
@@ -250,12 +405,15 @@ void main() {
 
       await tester.tap(chip('2'));
       await tester.pumpAndSettle();
-      expect(tableText(tester), '2');
+      expect(pickerOpen(), isFalse);
+      expect(tableLineLabel(tester), 'Table 2 · Window');
+      expect(await tableFieldText(tester), '2');
       expect(chipSelected(tester, '2'), isTrue);
 
       await sendCola(tester, cola);
 
       expect(app.backend.orders.single['tableLabel'], '2');
+      await openPicker(tester);
       expect(chipSelected(tester, '2'), isFalse);
     });
 
@@ -265,6 +423,7 @@ void main() {
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();
 
+      await openPicker(tester);
       await tester.enterText(find.byKey(const Key('table-input')), 't12');
       await tester.pump();
 
@@ -277,7 +436,8 @@ void main() {
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byKey(const Key('table-input')), '99');
+      await enterTable(tester, '99');
+      expect(tableLineLabel(tester), 'Table 99');
       await sendCola(tester, cola);
 
       expect(app.backend.orders.single['tableLabel'], '99');
@@ -285,9 +445,11 @@ void main() {
 
     testWidgets('without tables only the field is shown', (tester) async {
       final (app, cola) = await start(tester);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-input')), findsOneWidget);
       expect(find.byWidgetPredicate((w) => '${w.key}'.contains('table-chip-')), findsNothing);
 
-      await tester.enterText(find.byKey(const Key('table-input')), '4');
+      await enterTable(tester, '4');
       await sendCola(tester, cola);
 
       expect(app.backend.orders.single['tableLabel'], '4');
@@ -298,6 +460,7 @@ void main() {
       final id = app.backend.addTable('5');
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();
+      await openPicker(tester);
       expect(chip('5'), findsOneWidget);
 
       app.backend.tables.firstWhere((t) => t['id'] == id)['active'] = false;
@@ -314,12 +477,17 @@ void main() {
       }
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();
+      await openPicker(tester);
 
-      await tester.tap(chip('1'));
+      // The last chip is reachable by scrolling inside the picker.
+      await tester.ensureVisible(chip('40'));
       await tester.pumpAndSettle();
+      await tester.tap(chip('40'));
+      await tester.pumpAndSettle();
+      expect(tableLineLabel(tester), 'Table 40');
       await sendCola(tester, cola);
 
-      expect(app.backend.orders.single['tableLabel'], '1');
+      expect(app.backend.orders.single['tableLabel'], '40');
       expect(tester.takeException(), isNull);
     });
   });

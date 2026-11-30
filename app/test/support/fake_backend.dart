@@ -893,6 +893,12 @@ class FakeBackend {
     if (path == '/admin/tables' && r.method == 'GET') {
       return _json(200, tables.toList()..sort(_byNumber));
     }
+    if (path == '/admin/tables/delete' && r.method == 'POST') {
+      final ids = (body?['ids'] as List?) ?? const [];
+      if (ids.isEmpty) return _problem(400, 'Validation failed', {'ids': 'Choose at least one table'});
+      tables.removeWhere((t) => ids.contains(t['id']));
+      return http.Response('', 204);
+    }
     final match = RegExp(r'^/admin/tables(?:/(\d+))?$').firstMatch(path);
     if (match == null) return null;
     final id = match.group(1) == null ? null : int.parse(match.group(1)!);

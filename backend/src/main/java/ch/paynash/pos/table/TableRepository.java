@@ -52,6 +52,13 @@ public class TableRepository {
 		jdbc.sql("DELETE FROM dining_table WHERE id = ?").param(id).update();
 	}
 
+	public void deleteAll(List<Long> ids) {
+		if (ids.isEmpty()) {
+			return;
+		}
+		jdbc.sql("DELETE FROM dining_table WHERE id IN (:ids)").param("ids", ids).update();
+	}
+
 	// --- groups
 
 	public List<TableGroup> findAllGroups() {

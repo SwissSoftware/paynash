@@ -65,6 +65,9 @@ class TablesApi {
 
   Future<void> delete(int id) => _api.delete('/admin/tables/$id');
 
+  /// Deletes all given tables or none; tables that no longer exist are skipped.
+  Future<void> deleteMany(List<int> ids) => _api.post('/admin/tables/delete', {'ids': ids});
+
   // --- groups (admin)
 
   Future<List<TableGroupData>> adminGroups() async => [

@@ -1,5 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:paynash_pos/admin/tables_api.dart';
+import 'package:paynash_pos/api/api_client.dart';
+import 'package:paynash_pos/auth/token_store.dart';
 
 void main() {
   test('tables with and without a group parse', () {
@@ -18,5 +24,24 @@ void main() {
 
     expect(group.id, 7);
     expect(group.name, 'Row 1');
+  });
+
+  test('deleting several tables sends their ids in one request', () async {
+    final requests = <http.Request>[];
+    final api = TablesApi(ApiClient(
+      baseUrl: 'http://backend',
+      tokenStore: InMemoryTokenStore()..token = 't',
+      httpClient: MockClient((r) async {
+        requests.add(r);
+        return http.Response('', 204);
+      }),
+    ));
+
+    await api.deleteMany([3, 7, 12]);
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.path, '/admin/tables/delete');
+    expect(jsonDecode(requests.single.body), {'ids': [3, 7, 12]});
   });
 }

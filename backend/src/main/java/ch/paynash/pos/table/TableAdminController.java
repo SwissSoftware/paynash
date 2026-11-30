@@ -54,6 +54,10 @@ public class TableAdminController {
 			Long groupId) {
 	}
 
+	/** The tables to delete; must not be empty. */
+	public record DeleteTablesRequest(List<Long> ids) {
+	}
+
 	@GetMapping
 	@Operation(summary = "List all tables, including inactive ones")
 	public List<AdminTableView> list() {
@@ -79,6 +83,15 @@ public class TableAdminController {
 	@Operation(summary = "Delete a table", description = "Orders already sent keep their table number.")
 	public void delete(@PathVariable long id) {
 		service.delete(id);
+	}
+
+	@PostMapping("/delete")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Delete several tables",
+			description = "Deletes all given tables or none. Ids that do not exist are skipped. Orders already sent keep "
+					+ "their table number.")
+	public void deleteMany(@RequestBody DeleteTablesRequest r) {
+		service.deleteMany(r.ids());
 	}
 
 }
