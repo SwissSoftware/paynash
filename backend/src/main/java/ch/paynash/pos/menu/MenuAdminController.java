@@ -51,12 +51,12 @@ public class MenuAdminController {
 	public record OrderRequest(@NotNull List<Long> ids) {
 	}
 
-	/** {@code vatRate} is a percentage such as "8.1"; {@code durationMin} is only set for services. */
-	public record ItemView(long id, long categoryId, String name, ItemType type, String price, String description,
+	/** {@code vatRate} is a percentage such as "8.1"; {@code durationMin} is optional for any item. */
+	public record ItemView(long id, long categoryId, String name, String price, String description,
 			int displayOrder, boolean active, String imageUrl, Integer durationMin, String vatRate) {
 
 		static ItemView of(MenuItem i) {
-			return new ItemView(i.id(), i.categoryId(), i.name(), i.type(), Money.format(i.priceRappen()),
+			return new ItemView(i.id(), i.categoryId(), i.name(), Money.format(i.priceRappen()),
 					i.description(), i.displayOrder(), i.active(), imageUrlFor(i.imageRef()), i.durationMin(),
 					VatRates.format(i.vatRatePermille()));
 		}
@@ -64,12 +64,11 @@ public class MenuAdminController {
 	}
 
 	public record ItemRequest(@NotNull Long categoryId, @NotBlank @Size(max = 80) String name,
-			@NotNull(message = "Type is required (food, drink, or service)") ItemType type,
 			@NotNull(message = "Price is required") String price, @Size(max = 200) String description,
 			Boolean active, Integer durationMin, String vatRate) {
 
 		MenuAdminService.ItemInput toInput() {
-			return new MenuAdminService.ItemInput(categoryId, name, type, price, description,
+			return new MenuAdminService.ItemInput(categoryId, name, price, description,
 					active == null || active, durationMin, vatRate);
 		}
 

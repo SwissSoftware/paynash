@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_client.dart';
-import '../menu/item_visuals.dart';
-import '../menu/menu_models.dart';
 import '../settings/settings_models.dart';
 import 'menu_admin_api.dart';
 
@@ -167,7 +165,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
         ItemInput(
           categoryId: item.categoryId,
           name: item.name,
-          type: item.type,
           price: item.price,
           description: item.description ?? '',
           active: false,
@@ -288,7 +285,6 @@ class _MenuAdminScreenState extends State<MenuAdminScreen> {
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    ItemTypeBadge(item.type),
                                     PopupMenuButton<String>(
                                       key: Key('item-menu-${item.id}'),
                                       onSelected: (_) => _deleteItem(item),
@@ -323,8 +319,8 @@ class _Thumbnail extends StatelessWidget {
         dimension: 48,
         child: item.imageUrl == null
             ? ColoredBox(
-                color: item.type.color.withValues(alpha: 0.12),
-                child: Icon(item.type.icon, color: item.type.color),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Icon(Icons.image_outlined, color: Theme.of(context).colorScheme.onSurfaceVariant),
               )
             : Image.network(
                 url(item.imageUrl!),
@@ -404,10 +400,6 @@ class _ItemDialogState extends State<ItemDialog> {
   late final _description = TextEditingController(text: widget.item?.description);
   late int _categoryId = widget.categoryId;
 
-  /// Where the items are called services, a new item starts as a service.
-  bool get _services => widget.terms.items.toLowerCase().startsWith('service');
-
-  late ItemType? _type = widget.item?.type ?? (_services ? ItemType.service : null);
   late bool _active = widget.item?.active ?? true;
   late final _duration = TextEditingController(text: widget.item?.durationMin?.toString());
   late String _vatRate = widget.item?.vatRate ?? '8.1';
@@ -451,11 +443,10 @@ class _ItemDialogState extends State<ItemDialog> {
     final input = ItemInput(
       categoryId: _categoryId,
       name: _name.text.trim(),
-      type: _type,
       price: _price.text.trim(),
       description: _description.text.trim(),
       active: _active,
-      durationMin: _type == ItemType.service ? int.tryParse(_duration.text.trim()) : null,
+      durationMin: int.tryParse(_duration.text.trim()),
       vatRate: widget.vatEnabled ? _vatRate : null,
     );
     try {
@@ -496,11 +487,11 @@ class _ItemDialogState extends State<ItemDialog> {
         errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
       );
     } else {
-      final type = _type ?? ItemType.food;
+      final colors = Theme.of(context).colorScheme;
       image = ColoredBox(
         key: const Key('image-placeholder'),
-        color: type.color.withValues(alpha: 0.12),
-        child: Icon(_type?.icon ?? Icons.image_outlined, size: 40, color: type.color),
+        color: colors.surfaceContainerHighest,
+        child: Icon(Icons.image_outlined, size: 40, color: colors.onSurfaceVariant),
       );
     }
     final hasImage = _newImage != null || (!_removeImage && _saved?.imageUrl != null);
@@ -569,25 +560,6 @@ class _ItemDialogState extends State<ItemDialog> {
                 maxLength: 80,
                 decoration: InputDecoration(labelText: 'Name', errorText: _fieldErrors['name']),
               ),
-              ...[
-                Text('Type', style: Theme.of(context).textTheme.labelLarge),
-                const SizedBox(height: 4),
-                SegmentedButton<ItemType>(
-                  key: const Key('item-type'),
-                  emptySelectionAllowed: true,
-                  segments: [
-                    for (final t in [ItemType.food, ItemType.drink, ItemType.service])
-                      ButtonSegment(value: t, label: Text(t.label), icon: Icon(t.icon)),
-                  ],
-                  selected: {?_type},
-                  onSelectionChanged: (s) => setState(() => _type = s.isEmpty ? _type : s.first),
-                ),
-              ],
-              if (_fieldErrors['type'] != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(_fieldErrors['type']!, style: TextStyle(color: error)),
-                ),
               TextField(
                 key: const Key('item-price'),
                 controller: _price,
@@ -601,18 +573,17 @@ class _ItemDialogState extends State<ItemDialog> {
                   errorText: _fieldErrors['price'],
                 ),
               ),
-              if (_type == ItemType.service)
-                TextField(
-                  key: const Key('item-duration'),
-                  controller: _duration,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: 'Duration (optional)',
-                    suffixText: 'min',
-                    errorText: _fieldErrors['durationMin'],
-                  ),
+              TextField(
+                key: const Key('item-duration'),
+                controller: _duration,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: 'Duration (optional)',
+                  suffixText: 'min',
+                  errorText: _fieldErrors['durationMin'],
                 ),
+              ),
               if (widget.vatEnabled)
                 DropdownButtonFormField<String>(
                   key: const Key('item-vat-rate'),

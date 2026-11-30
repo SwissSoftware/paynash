@@ -22,7 +22,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.staff.Role;
 import ch.paynash.pos.support.FakeEposPrinter;
 import ch.paynash.pos.support.FakeEposPrinter.Fault;
@@ -45,10 +44,10 @@ class FestivalLoadTest extends PrintingTestSupport {
 	void fifteenWaitersAtPeakWithFaultyPrintersLoseAndDuplicateNothing() throws Exception {
 		var bar = fakePrinter();
 		var kitchen = fakePrinter();
-		printer("Bar", bar.address(), ItemType.DRINK);
-		printer("Kitchen", kitchen.address(), ItemType.FOOD);
-		long beer = item("Drinks", "Beer", ItemType.DRINK);
-		long pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		printer("Bar", bar.address(), Station.BAR);
+		printer("Kitchen", kitchen.address(), Station.KITCHEN);
+		long beer = item("Drinks", "Beer", Station.BAR);
+		long pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		bar.faults(n -> n % 13 == 0 ? Fault.DROP_AFTER_READ : Fault.NONE);
 		kitchen.faults(n -> n % 11 == 0 ? Fault.DROP_BEFORE_READ : n % 17 == 0 ? Fault.DROP_AFTER_READ : Fault.NONE);
 		kitchen.answer(new FakeEposPrinter.Answer(200, FakeEposPrinter.SUCCESS, Duration.ofSeconds(1)));

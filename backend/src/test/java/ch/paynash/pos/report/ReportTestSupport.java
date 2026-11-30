@@ -43,7 +43,7 @@ abstract class ReportTestSupport extends IntegrationTest {
 		settingsService.applyTemplate(Template.SALON);
 		staffId = staffRepository.findByUsername("anna").orElseThrow().id();
 		long category = jdbc.sql("INSERT INTO category (name) VALUES ('Face') RETURNING id").query(Long.class).single();
-		item = jdbc.sql("INSERT INTO menu_item (category_id, name, type, price_rappen) VALUES (?, 'X', 'service', 0) "
+		item = jdbc.sql("INSERT INTO menu_item (category_id, name, price_rappen) VALUES (?, 'X', 0) "
 				+ "RETURNING id").param(category).query(Long.class).single();
 		long lauraId = customer("Laura", "Meier");
 		long peterId = customer("Peter", "Meili");
@@ -112,9 +112,9 @@ abstract class ReportTestSupport extends IntegrationTest {
 		int position = 1;
 		for (Line l : lines) {
 			long orderLine = jdbc.sql("""
-					INSERT INTO order_line (order_id, menu_item_id, name_snapshot, type_snapshot, category_snapshot,
+					INSERT INTO order_line (order_id, menu_item_id, name_snapshot, category_snapshot,
 					                        unit_price_snapshot, qty)
-					VALUES (?, ?, ?, 'service', 'Face', ?, ?) RETURNING id""")
+					VALUES (?, ?, ?, 'Face', ?, ?) RETURNING id""")
 				.params(order, item, l.name(), l.unitRappen(), l.qty())
 				.query(Long.class)
 				.single();

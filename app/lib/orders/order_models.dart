@@ -153,7 +153,6 @@ class OrderLineData {
     required this.id,
     required this.menuItemId,
     required this.name,
-    required this.type,
     required this.unitPrice,
     required this.qty,
     required this.status,
@@ -168,7 +167,6 @@ class OrderLineData {
     id: json['id'] as int,
     menuItemId: json['menuItemId'] as int,
     name: json['name'] as String,
-    type: ItemType.values.byName(json['type'] as String),
     unitPrice: json['unitPrice'] as String,
     qty: json['qty'] as int,
     note: json['note'] as String?,
@@ -182,7 +180,6 @@ class OrderLineData {
   final int id;
   final int menuItemId;
   final String name;
-  final ItemType type;
   final String unitPrice;
   final int qty;
   final String? note;

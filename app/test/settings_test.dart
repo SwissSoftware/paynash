@@ -9,7 +9,7 @@ Future<AppHarness> start(WidgetTester tester, {required String user, String? tem
   final b = app.backend;
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
-  b.addItem(b.addCategory('Drinks'), 'Cola', 'drink', '4.50');
+  b.addItem(b.addCategory('Drinks'), 'Cola', '4.50');
   if (template == 'salon') {
     b.salon.useSalon();
   } else if (template != null) {

@@ -7,14 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 class InvoiceVatTest extends InvoiceTestSupport {
 
 	@Test
 	void standardRateGivesVat810OnGross10810() throws Exception {
 		settingsService.updateDetails(details(true, "CHE-116.281.710 MWST"));
-		long peel = menu.insertItem(menu.insertCategory("Body"), "Peeling", ItemType.SERVICE, 10810, null, true, null,
+		long peel = menu.insertItem(menu.insertCategory("Body"), "Peeling", 10810, null, true, null,
 				81);
 		issue(staff, confirm(laura, line(peel, 1))).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.vatEnabled").value(true))
@@ -29,7 +28,7 @@ class InvoiceVatTest extends InvoiceTestSupport {
 	@Test
 	void mixedRatesGetOneRowEach() throws Exception {
 		settingsService.updateDetails(details(true, "CHE-116.281.710 MWST"));
-		long voucher = menu.insertItem(menu.insertCategory("Other"), "Voucher", ItemType.SERVICE, 5000, null, true,
+		long voucher = menu.insertItem(menu.insertCategory("Other"), "Voucher", 5000, null, true,
 				null, 0);
 		issue(staff, confirm(laura, line(facial, 1), line(voucher, 1))).andExpect(jsonPath("$.total").value("170.00"))
 			.andExpect(jsonPath("$.vat[*].rate", contains("8.1", "0.0")))

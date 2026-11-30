@@ -28,9 +28,9 @@ class OrderSchemaTest extends IntegrationTest {
 		assertThat(columns("orders")).contains("id", "table_label", "status", "sent_by", "sent_at", "version")
 			.doesNotContain("opened_by", "opened_at");
 		assertThat(columns("order_line")).contains("id", "order_id", "menu_item_id", "name_snapshot",
-				"type_snapshot", "category_snapshot", "unit_price_snapshot", "qty", "note", "status",
+				"category_snapshot", "unit_price_snapshot", "qty", "note", "status",
 				"cancel_reason")
-			.doesNotContain("round_id", "version");
+			.doesNotContain("round_id", "version", "type_snapshot");
 		assertThat(columns("order_round")).isEmpty();
 	}
 
@@ -96,10 +96,6 @@ class OrderSchemaTest extends IntegrationTest {
 		long line = line(order, menuItem(), 1, "sent");
 		assertThat(jdbc.sql("SELECT vat_rate_snapshot FROM order_line WHERE id = ?").param(line).query(Integer.class)
 			.single()).isEqualTo(81);
-		jdbc.sql("UPDATE order_line SET type_snapshot = 'service' WHERE id = ?").param(line).update();
-		assertThatThrownBy(
-				() -> jdbc.sql("UPDATE order_line SET type_snapshot = 'product' WHERE id = ?").param(line).update())
-			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	@Test
@@ -141,7 +137,7 @@ class OrderSchemaTest extends IntegrationTest {
 			.query(Long.class)
 			.optional()
 			.orElseGet(() -> jdbc.sql("SELECT id FROM category").query(Long.class).single());
-		return jdbc.sql("INSERT INTO menu_item (category_id, name, type, price_rappen) VALUES (?, 'Cola', 'drink', 450) RETURNING id")
+		return jdbc.sql("INSERT INTO menu_item (category_id, name, price_rappen) VALUES (?, 'Cola', 450) RETURNING id")
 			.param(category)
 			.query(Long.class)
 			.single();
@@ -149,9 +145,9 @@ class OrderSchemaTest extends IntegrationTest {
 
 	private long line(long order, long item, int qty, String status) {
 		return jdbc.sql("""
-				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, type_snapshot, category_snapshot,
+				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, category_snapshot,
 				                        unit_price_snapshot, qty, status)
-				VALUES (?, ?, 'Cola', 'drink', 'Drinks', 450, ?, ?) RETURNING id""")
+				VALUES (?, ?, 'Cola', 'Drinks', 450, ?, ?) RETURNING id""")
 			.params(order, item, qty, status)
 			.query(Long.class)
 			.single();

@@ -10,7 +10,6 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-import ch.paynash.pos.menu.ItemType;
 
 @Repository
 public class OrderRepository {
@@ -44,7 +43,7 @@ public class OrderRepository {
 			LEFT JOIN customer cu ON cu.id = o.customer_id""".formatted(CUSTOMER_NAME_SQL);
 
 	private static final String LINE_SELECT = """
-			SELECT l.id, l.order_id, l.menu_item_id, l.name_snapshot, l.type_snapshot, l.category_snapshot,
+			SELECT l.id, l.order_id, l.menu_item_id, l.name_snapshot, l.category_snapshot,
 			       l.unit_price_snapshot, l.vat_rate_snapshot, l.qty, l.note, l.status, l.cancel_reason,
 			       c.display_name AS cancelled_by_name, cs.display_name AS cancelled_at_station_name
 			FROM order_line l
@@ -168,13 +167,13 @@ public class OrderRepository {
 			.optional();
 	}
 
-	public void insertLine(long orderId, long menuItemId, String name, ItemType type, String category,
+	public void insertLine(long orderId, long menuItemId, String name, String category,
 			int unitPriceRappen, int vatRatePermille, int qty, String note) {
 		jdbc.sql("""
-				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, type_snapshot, category_snapshot,
+				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, category_snapshot,
 				                        unit_price_snapshot, vat_rate_snapshot, qty, note)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
-			.params(orderId, menuItemId, name, type.dbValue(), category, unitPriceRappen, vatRatePermille, qty, note)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)""")
+			.params(orderId, menuItemId, name, category, unitPriceRappen, vatRatePermille, qty, note)
 			.update();
 	}
 
@@ -208,8 +207,7 @@ public class OrderRepository {
 
 	private OrderLine mapLine(ResultSet rs, int row) throws SQLException {
 		return new OrderLine(rs.getLong("id"), rs.getLong("order_id"), rs.getLong("menu_item_id"),
-				rs.getString("name_snapshot"), ItemType.fromDb(rs.getString("type_snapshot")),
-				rs.getString("category_snapshot"), rs.getInt("unit_price_snapshot"), rs.getInt("qty"),
+				rs.getString("name_snapshot"), rs.getString("category_snapshot"), rs.getInt("unit_price_snapshot"), rs.getInt("qty"),
 				rs.getString("note"), LineStatus.fromDb(rs.getString("status")), rs.getString("cancel_reason"),
 				rs.getString("cancelled_by_name"), rs.getString("cancelled_at_station_name"),
 				rs.getInt("vat_rate_snapshot"));

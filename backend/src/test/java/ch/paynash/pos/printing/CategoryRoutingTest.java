@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 /**
  * Spec ticket-printing, "Route lines by category" and "Cancellation tickets": a category may go to several printers,
@@ -34,9 +33,9 @@ class CategoryRoutingTest extends PrintingTestSupport {
 	void setUp() throws Exception {
 		waiter = waiterToken();
 		admin = adminToken();
-		pizza = item("Pizza", "Margherita", ItemType.FOOD);
-		tiramisu = item("Dessert", "Tiramisu", ItemType.FOOD);
-		cola = item("Soft drinks", "Cola", ItemType.DRINK);
+		pizza = item("Pizza", "Margherita", Station.KITCHEN);
+		tiramisu = item("Dessert", "Tiramisu", Station.KITCHEN);
+		cola = item("Soft drinks", "Cola", Station.BAR);
 		kitchen = printerRepository.insert("Kitchen", OFFLINE, "local_printer", true, false, true);
 		pass = printerRepository.insert("Pass", OFFLINE, "local_printer", true, false, true);
 		bar = printerRepository.insert("Bar", OFFLINE, "local_printer", true, false, true);
@@ -79,7 +78,7 @@ class CategoryRoutingTest extends PrintingTestSupport {
 
 	@Test
 	void lineThatWasNotPrintedGetsNoCancellationTicket() throws Exception {
-		long entry = item("Entrance", "Entry fee", ItemType.FOOD);
+		long entry = item("Entrance", "Entry fee", Station.KITCHEN);
 		long id = sendOrder(waiter, "12", line(entry, 1), line(cola, 1));
 
 		cancel(id, lineId(id, "Entry fee"));

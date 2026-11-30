@@ -11,8 +11,8 @@ Future<(AppHarness, int, int)> start(WidgetTester tester, {bool admin = false}) 
   final b = app.backend;
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
-  final cola = b.addItem(b.addCategory('Drinks'), 'Cola', 'drink', '4.50');
-  final pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', 'food', '18.00');
+  final cola = b.addItem(b.addCategory('Drinks'), 'Cola', '4.50');
+  final pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', '18.00');
   await app.start();
   await app.login(admin ? 'boss' : 'anna', admin ? '1111' : '4711');
   return (app, cola, pizza);

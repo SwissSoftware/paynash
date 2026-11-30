@@ -9,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.printing.PrintingTestSupport;
 import ch.paynash.pos.staff.Role;
 import ch.paynash.pos.support.FakeEposPrinter;
@@ -29,9 +28,9 @@ class OrderPrintStatusTest extends PrintingTestSupport {
 	void setUp() throws Exception {
 		waiter = waiterToken();
 		bar = fakePrinter();
-		printer("Bar", bar.address(), ItemType.DRINK);
-		cola = item("Drinks", "Cola", ItemType.DRINK);
-		beer = item("Drinks", "Beer", ItemType.DRINK);
+		printer("Bar", bar.address(), Station.BAR);
+		cola = item("Drinks", "Cola", Station.BAR);
+		beer = item("Drinks", "Beer", Station.BAR);
 	}
 
 	@Test

@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.printing.PrintJob;
 import ch.paynash.pos.printing.PrintingTestSupport;
 import ch.paynash.pos.support.FakeEposPrinter;
@@ -40,24 +39,24 @@ class StationResolveTest extends PrintingTestSupport {
 	void setUp() throws Exception {
 		waiter = waiterToken();
 		bar = fakePrinter();
-		long barId = printer("Bar", bar.address(), ItemType.DRINK);
-		kitchen = printer("Kitchen", OFFLINE, ItemType.FOOD);
+		long barId = printer("Bar", bar.address(), Station.BAR);
+		kitchen = printer("Kitchen", OFFLINE, Station.KITCHEN);
 		createStation("station-bar", "5555", barId);
 		barStation = login("station-bar", "5555");
-		cola = item("Drinks", "Cola", ItemType.DRINK);
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		cola = item("Drinks", "Cola", Station.BAR);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 	}
 
 	@Test
 	void wasPrintedResolvesWithoutPrintingAgain() throws Exception {
 		long id = unclearBarOrder();
-		PrintJob ticket = job(id, ItemType.DRINK);
+		PrintJob ticket = job(id, Station.BAR);
 
 		resolve(ticket.id(), "printed").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("printed"));
 		worker.deliverDue();
 
 		assertThat(bar.requests).hasSize(1);
-		PrintJob resolved = job(id, ItemType.DRINK);
+		PrintJob resolved = job(id, Station.BAR);
 		assertThat(resolved.status()).isEqualTo(PrintJob.Status.PRINTED);
 		assertThat(resolved.resolution()).isEqualTo(PrintJob.Resolution.PRINTED);
 		assertThat(resolved.needsResolution()).isFalse();
@@ -70,7 +69,7 @@ class StationResolveTest extends PrintingTestSupport {
 	@Test
 	void reprintPrintsOnceMarkedReprintWithTheOriginalNumber() throws Exception {
 		long id = unclearBarOrder();
-		PrintJob ticket = job(id, ItemType.DRINK);
+		PrintJob ticket = job(id, Station.BAR);
 
 		resolve(ticket.id(), "reprint").andExpect(status().isOk())
 			.andExpect(jsonPath("$.kind").value("reprint"))
@@ -86,7 +85,7 @@ class StationResolveTest extends PrintingTestSupport {
 	@Test
 	void ofTwoConcurrentResolutionsOnlyTheFirstTakesEffect() throws Exception {
 		long id = unclearBarOrder();
-		long ticket = job(id, ItemType.DRINK).id();
+		long ticket = job(id, Station.BAR).id();
 		Callable<Integer> attempt = () -> resolve(ticket, "reprint").andReturn().getResponse().getStatus();
 
 		List<Integer> statuses;
@@ -104,7 +103,7 @@ class StationResolveTest extends PrintingTestSupport {
 	@Test
 	void retriedRequestWithTheSameKeyReprintsOnce() throws Exception {
 		long id = unclearBarOrder();
-		long ticket = job(id, ItemType.DRINK).id();
+		long ticket = job(id, Station.BAR).id();
 
 		for (int i = 0; i < 2; i++) {
 			as(barStation, post("/station/tickets/" + ticket + "/resolve").header("Idempotency-Key", "k-1")
@@ -119,12 +118,12 @@ class StationResolveTest extends PrintingTestSupport {
 	void onlyUnclearTicketsOfTheStationsPrintersCanBeResolved() throws Exception {
 		long printed = sendOrder(waiter, "1", line(cola, 1));
 		worker.deliverDue();
-		resolve(job(printed, ItemType.DRINK).id(), "printed").andExpect(status().isConflict());
+		resolve(job(printed, Station.BAR).id(), "printed").andExpect(status().isConflict());
 
 		long food = sendOrder(waiter, "2", line(pizza, 1));
-		resolve(job(food, ItemType.FOOD).id(), "printed").andExpect(status().isForbidden());
+		resolve(job(food, Station.KITCHEN).id(), "printed").andExpect(status().isForbidden());
 		resolve(999_999, "printed").andExpect(status().isNotFound());
-		as(barStation, post("/station/tickets/" + job(printed, ItemType.DRINK).id() + "/resolve")
+		as(barStation, post("/station/tickets/" + job(printed, Station.BAR).id() + "/resolve")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(json("resolution", "maybe"))).andExpect(status().isBadRequest());
 	}
@@ -132,7 +131,7 @@ class StationResolveTest extends PrintingTestSupport {
 	@Test
 	void stationReprintsTicketsOfItsPrinterThatAreNotWaiting() throws Exception {
 		long id = sendOrder(waiter, "1", line(cola, 1));
-		long ticket = job(id, ItemType.DRINK).id();
+		long ticket = job(id, Station.BAR).id();
 		as(barStation, post("/station/tickets/" + ticket + "/reprint")).andExpect(status().isConflict());
 		worker.deliverDue();
 
@@ -142,14 +141,14 @@ class StationResolveTest extends PrintingTestSupport {
 
 		assertThat(bar.printedTickets()).hasSize(2);
 		long food = sendOrder(waiter, "2", line(pizza, 1));
-		as(barStation, post("/station/tickets/" + job(food, ItemType.FOOD).id() + "/reprint"))
+		as(barStation, post("/station/tickets/" + job(food, Station.KITCHEN).id() + "/reprint"))
 			.andExpect(status().isForbidden());
 	}
 
 	@Test
 	void waiterReprintOfAnUnclearTicketResolvesIt() throws Exception {
 		long id = unclearBarOrder();
-		long ticket = job(id, ItemType.DRINK).id();
+		long ticket = job(id, Station.BAR).id();
 
 		postJson(waiter, "/orders/" + id + "/tickets/" + ticket + "/reprint", "").andExpect(status().isCreated());
 
@@ -162,7 +161,7 @@ class StationResolveTest extends PrintingTestSupport {
 		bar.answer(FakeEposPrinter.response(false, "EPTR_CUTTER"));
 		long id = sendOrder(waiter, "12", line(cola, 1));
 		worker.deliverDue();
-		assertThat(job(id, ItemType.DRINK).status()).isEqualTo(PrintJob.Status.UNCLEAR);
+		assertThat(job(id, Station.BAR).status()).isEqualTo(PrintJob.Status.UNCLEAR);
 		return id;
 	}
 

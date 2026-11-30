@@ -14,7 +14,6 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.settings.Template;
 import ch.paynash.pos.support.FakeEposPrinter;
 
@@ -30,8 +29,8 @@ class PrinterAdminTest extends PrintingTestSupport {
 
 	@Test
 	void configureBarPrinterRoutesItsCategoriesToIt() throws Exception {
-		long cola = item("Soft drinks", "Cola", ItemType.DRINK);
-		long beer = item("Beer", "Lager", ItemType.DRINK);
+		long cola = item("Soft drinks", "Cola", Station.BAR);
+		long beer = item("Beer", "Lager", Station.BAR);
 		create("Bar", "192.168.1.50", true, false, true, category("Beer"), category("Soft drinks"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.name").value("Bar"))
@@ -50,7 +49,7 @@ class PrinterAdminTest extends PrintingTestSupport {
 
 	@Test
 	void categoryOnTwoPrintersAndTwoReceiptPrintersAreAccepted() throws Exception {
-		item("Pizza", "Margherita", ItemType.FOOD);
+		item("Pizza", "Margherita", Station.KITCHEN);
 		create("Kitchen", "192.168.1.51", true, false, true, category("Pizza")).andExpect(status().isCreated());
 		create("Pass", "192.168.1.52", true, false, true, category("Pizza")).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.categories[0].name").value("Pizza"));
@@ -62,7 +61,7 @@ class PrinterAdminTest extends PrintingTestSupport {
 
 	@Test
 	void ticketsOffKeepsTheCategories() throws Exception {
-		item("Pizza", "Margherita", ItemType.FOOD);
+		item("Pizza", "Margherita", Station.KITCHEN);
 		long kitchen = id(create("Kitchen", "192.168.1.51", true, false, true, category("Pizza")));
 
 		update(kitchen, "Kitchen", "192.168.1.51", false, false, true, category("Pizza")).andExpect(status().isOk())
@@ -88,9 +87,9 @@ class PrinterAdminTest extends PrintingTestSupport {
 
 	@Test
 	void listShowsAllPrintersAndTheCategoriesThatAreNotPrinted() throws Exception {
-		item("Pizza", "Margherita", ItemType.FOOD);
-		item("Soft drinks", "Cola", ItemType.DRINK);
-		item("Entrance", "Entry fee", ItemType.FOOD);
+		item("Pizza", "Margherita", Station.KITCHEN);
+		item("Soft drinks", "Cola", Station.BAR);
+		item("Entrance", "Entry fee", Station.KITCHEN);
 		create("Kitchen", "192.168.1.51", true, false, true, category("Pizza"));
 		create("Bar", "192.168.1.50", true, false, false, category("Soft drinks"));
 
@@ -114,7 +113,7 @@ class PrinterAdminTest extends PrintingTestSupport {
 	@Test
 	void testPrintReportsSuccessAndFailure() throws Exception {
 		var fake = fakePrinter();
-		item("Pizza", "Margherita", ItemType.FOOD);
+		item("Pizza", "Margherita", Station.KITCHEN);
 		long ok = id(create("Kitchen", fake.address(), true, true, true, category("Pizza")));
 		long offline = id(create("Bar", OFFLINE, true, false, true));
 

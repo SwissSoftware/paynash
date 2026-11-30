@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.printing.PrintingTestSupport;
 
 /** Spec print-station, "Station ticket list" and "Printer status at the station"; staff-access, station permissions. */
@@ -33,12 +32,12 @@ class StationTicketsTest extends PrintingTestSupport {
 	@BeforeEach
 	void setUp() throws Exception {
 		waiter = waiterToken();
-		bar = printer("Bar", OFFLINE, ItemType.DRINK);
-		kitchen = printer("Kitchen", OFFLINE, ItemType.FOOD);
+		bar = printer("Bar", OFFLINE, Station.BAR);
+		kitchen = printer("Kitchen", OFFLINE, Station.KITCHEN);
 		createStation("station-bar", "5555", bar);
 		barStation = login("station-bar", "5555");
-		cola = item("Drinks", "Cola", ItemType.DRINK);
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		cola = item("Drinks", "Cola", Station.BAR);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		clock.set("2026-10-29T18:30:00Z");
 	}
 
@@ -84,7 +83,7 @@ class StationTicketsTest extends PrintingTestSupport {
 	void unresolvedUnclearTicketIsPinnedOnTop() throws Exception {
 		long unclear = sendOrder(waiter, "1", line(cola, 1));
 		sendOrder(waiter, "2", line(cola, 1));
-		jobRepository.markUnclear(job(unclear, ItemType.DRINK).id(), "no answer");
+		jobRepository.markUnclear(job(unclear, Station.BAR).id(), "no answer");
 
 		tickets(bar).andExpect(jsonPath("$[0].orderId").value(unclear))
 			.andExpect(jsonPath("$[0].status").value("unclear"))
@@ -97,8 +96,8 @@ class StationTicketsTest extends PrintingTestSupport {
 		long printed = sendOrder(waiter, "1", line(cola, 1));
 		long unclear = sendOrder(waiter, "2", line(cola, 1));
 		long waiting = sendOrder(waiter, "3", line(cola, 1));
-		jobRepository.markPrinted(job(printed, ItemType.DRINK).id(), clock.instant());
-		jobRepository.markUnclear(job(unclear, ItemType.DRINK).id(), "no answer");
+		jobRepository.markPrinted(job(printed, Station.BAR).id(), clock.instant());
+		jobRepository.markUnclear(job(unclear, Station.BAR).id(), "no answer");
 		clock.advance(Duration.ofHours(8)); // after midnight in Zurich
 
 		tickets(bar).andExpect(jsonPath("$", hasSize(2)))
@@ -109,7 +108,7 @@ class StationTicketsTest extends PrintingTestSupport {
 	@Test
 	void printersShowStatusAndQueue() throws Exception {
 		long first = sendOrder(waiter, "1", line(cola, 1));
-		jobRepository.markPrinted(job(first, ItemType.DRINK).id(), clock.instant());
+		jobRepository.markPrinted(job(first, Station.BAR).id(), clock.instant());
 		clock.advance(Duration.ofMinutes(2));
 		sendOrder(waiter, "2", line(cola, 1));
 		clock.advance(Duration.ofMinutes(1));

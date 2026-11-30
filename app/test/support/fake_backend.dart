@@ -56,7 +56,6 @@ class FakeBackend {
   int addItem(
     int categoryId,
     String name,
-    String type,
     String price, {
     bool active = true,
     String? imageUrl,
@@ -70,7 +69,6 @@ class FakeBackend {
       'id': id,
       'categoryId': categoryId,
       'name': name,
-      'type': type,
       'price': price,
       'description': null,
       'displayOrder': items.where((i) => i['categoryId'] == categoryId).length,
@@ -93,7 +91,6 @@ class FakeBackend {
                   {
                     'id': i['id'],
                     'name': i['name'],
-                    'type': i['type'],
                     'price': i['price'],
                     'description': i['description'],
                     'imageUrl': i['imageUrl'],
@@ -147,7 +144,6 @@ class FakeBackend {
       final id = addItem(
         body['categoryId'] as int,
         body['name'] as String,
-        body['type'] as String,
         body['price'] as String,
         active: body['active'] as bool? ?? true,
         durationMin: body['durationMin'] as int?,
@@ -184,7 +180,6 @@ class FakeBackend {
       i
         ..['categoryId'] = body['categoryId']
         ..['name'] = body['name']
-        ..['type'] = body['type']
         ..['price'] = body['price']
         ..['active'] = body['active']
         ..['durationMin'] = body['durationMin']
@@ -196,7 +191,6 @@ class FakeBackend {
 
   Map<String, String> _validateItem(Map<String, dynamic> b) => {
     if ((b['name'] as String? ?? '').trim().isEmpty) 'name': 'must not be blank',
-    if (b['type'] == null) 'type': 'Type is required (food, drink, or service)',
     if (b['durationMin'] != null &&
         ((b['durationMin'] as int) < 5 || (b['durationMin'] as int) > 600))
       'durationMin': 'Duration must be between 5 and 600 minutes',
@@ -308,7 +302,6 @@ class FakeBackend {
       'id': _nextLineId++,
       'menuItemId': itemId,
       'name': item['name'],
-      'type': item['type'],
       'unitPrice': item['price'],
       'qty': qty,
       'note': note,

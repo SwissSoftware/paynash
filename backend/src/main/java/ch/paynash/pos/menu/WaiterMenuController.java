@@ -29,8 +29,8 @@ public class WaiterMenuController {
 		this.menu = menu;
 	}
 
-	/** {@code durationMin} is only set for services; {@code vatRate} is a percentage such as "8.1". */
-	public record MenuItemView(long id, String name, ItemType type, String price, String description,
+	/** {@code durationMin} is optional for any item; {@code vatRate} is a percentage such as "8.1". */
+	public record MenuItemView(long id, String name, String price, String description,
 			String imageUrl, Integer durationMin, String vatRate) {
 	}
 
@@ -44,7 +44,7 @@ public class WaiterMenuController {
 	@Operation(summary = "Active menu for order taking",
 			description = "Supports ETag / If-None-Match: answers 304 when the menu has not changed.")
 	public ResponseEntity<MenuView> menu() {
-		// Items of all types are offered side by side (spec menu-catalog, "Admin manages menu items").
+		// Food, drinks, and services are plain items offered side by side (spec menu-catalog, "Admin manages items").
 		Map<Long, List<MenuItem>> byCategory = menu.findAllItems()
 			.stream()
 			.filter(MenuItem::active)
@@ -53,7 +53,7 @@ public class WaiterMenuController {
 		for (Category c : menu.findAllCategories()) {
 			List<MenuItemView> items = byCategory.getOrDefault(c.id(), List.of())
 				.stream()
-				.map(i -> new MenuItemView(i.id(), i.name(), i.type(), Money.format(i.priceRappen()),
+				.map(i -> new MenuItemView(i.id(), i.name(), Money.format(i.priceRappen()),
 						i.description(), MenuAdminController.imageUrlFor(i.imageRef()), i.durationMin(),
 						VatRates.format(i.vatRatePermille())))
 				.toList();

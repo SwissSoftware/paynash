@@ -36,7 +36,7 @@ class ImageUploadTest extends MenuTestSupport {
 	@BeforeEach
 	void setUp() throws Exception {
 		admin = adminToken();
-		margherita = createItem(createCategory("Pizzas"), "Margherita", "food", "18.00");
+		margherita = createItem(createCategory("Pizzas"), "Margherita", "18.00");
 	}
 
 	@Test
@@ -132,7 +132,7 @@ class ImageUploadTest extends MenuTestSupport {
 
 	@Test
 	void imageSharedByTwoItemsIsKeptWhileStillUsed() throws Exception {
-		long funghi = createItem(createCategory("More"), "Funghi", "food", "20.00");
+		long funghi = createItem(createCategory("More"), "Funghi", "20.00");
 		byte[] same = noiseImage(300, 300, "png");
 		String url = imageUrl(upload(margherita, "a.png", same));
 		assertThat(imageUrl(upload(funghi, "a.png", same))).isEqualTo(url);

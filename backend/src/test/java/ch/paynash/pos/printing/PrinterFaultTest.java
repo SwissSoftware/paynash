@@ -9,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.TestPropertySource;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.support.FakeEposPrinter;
 import ch.paynash.pos.support.FakeEposPrinter.Fault;
 
@@ -28,12 +27,12 @@ class PrinterFaultTest extends PrintingTestSupport {
 	@BeforeEach
 	void setUp() throws Exception {
 		waiter = waiterToken();
-		cola = item("Drinks", "Cola", ItemType.DRINK);
+		cola = item("Drinks", "Cola", Station.BAR);
 	}
 
 	@Test
 	void unreachablePrinterWaits() throws Exception {
-		printer("Bar", OFFLINE, ItemType.DRINK);
+		printer("Bar", OFFLINE, Station.BAR);
 		assertDelivery(null, PrintJob.Status.PENDING, "printer offline");
 	}
 
@@ -86,14 +85,14 @@ class PrinterFaultTest extends PrintingTestSupport {
 		FakeEposPrinter bar = null;
 		if (setUp != null) {
 			bar = fakePrinter();
-			printer("Bar", bar.address(), ItemType.DRINK);
+			printer("Bar", bar.address(), Station.BAR);
 			setUp.accept(bar);
 		}
 		long id = sendOrder(waiter, "12", line(cola, 1));
 
 		worker.deliverDue();
 
-		PrintJob job = job(id, ItemType.DRINK);
+		PrintJob job = job(id, Station.BAR);
 		assertThat(job.status()).isEqualTo(expected);
 		assertThat(expected == PrintJob.Status.PENDING ? job.waitingReason() : job.lastError()).isEqualTo(message);
 		if (bar != null && expected != PrintJob.Status.PENDING) {

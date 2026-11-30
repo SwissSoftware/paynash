@@ -1,12 +1,8 @@
-/// The kind of a menu item. All kinds can be mixed in one menu (spec menu-catalog).
-enum ItemType { food, drink, service }
-
 /// An item as offered to waiters (active items only).
 class MenuItemData {
   MenuItemData({
     required this.id,
     required this.name,
-    required this.type,
     required this.price,
     this.description,
     this.imageUrl,
@@ -16,7 +12,6 @@ class MenuItemData {
   factory MenuItemData.fromJson(Map<String, dynamic> json) => MenuItemData(
     id: json['id'] as int,
     name: json['name'] as String,
-    type: ItemType.values.byName(json['type'] as String),
     price: json['price'] as String,
     description: json['description'] as String?,
     imageUrl: json['imageUrl'] as String?,
@@ -25,14 +20,13 @@ class MenuItemData {
 
   final int id;
   final String name;
-  final ItemType type;
 
   /// CHF as delivered by the backend, e.g. "4.50" (no floating point).
   final String price;
   final String? description;
   final String? imageUrl;
 
-  /// Services only: how long the treatment takes.
+  /// Optional for any item, e.g. how long a treatment takes.
   final int? durationMin;
 }
 

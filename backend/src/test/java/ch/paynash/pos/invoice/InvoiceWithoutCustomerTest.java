@@ -9,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.settings.Feature;
 import ch.paynash.pos.settings.Template;
 
@@ -31,8 +30,8 @@ class InvoiceWithoutCustomerTest extends InvoiceTestSupport {
 		settingsService.applyTemplate(Template.COUNTER);
 		settingsService.updateFeatures(EnumSet.of(Feature.INVOICES));
 		long big = menu.insertCategory("Packages");
-		exactly400 = menu.insertItem(big, "Day package", ItemType.SERVICE, 40_000, null, true, null, 81);
-		above400 = menu.insertItem(big, "Day package plus", ItemType.SERVICE, 40_005, null, true, null, 81);
+		exactly400 = menu.insertItem(big, "Day package", 40_000, null, true, null, 81);
+		above400 = menu.insertItem(big, "Day package plus", 40_005, null, true, null, 81);
 	}
 
 	private long counterSale(long itemId) throws Exception {
@@ -68,7 +67,7 @@ class InvoiceWithoutCustomerTest extends InvoiceTestSupport {
 	@Test
 	void largeInvoiceWithCustomerIsIssued() throws Exception {
 		settingsService.applyTemplate(Template.SALON);
-		long big = menu.insertItem(menu.insertCategory("Events"), "Company event", ItemType.SERVICE, 125_000, null,
+		long big = menu.insertItem(menu.insertCategory("Events"), "Company event", 125_000, null,
 				true, null, 81);
 		issue(staff, confirm(laura, line(big, 1))).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.total").value("1250.00"))

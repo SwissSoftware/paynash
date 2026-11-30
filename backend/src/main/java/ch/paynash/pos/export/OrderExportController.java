@@ -29,7 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class OrderExportController {
 
 	static final List<String> HEADER = List.of("order_id", "table", "waiter", "sent_at", "order_status", "item_name",
-			"item_type", "category", "quantity", "unit_price", "line_total", "line_status", "note");
+			"category", "quantity", "unit_price", "line_total", "line_status", "note");
 
 	private final JdbcClient jdbc;
 
@@ -68,7 +68,7 @@ public class OrderExportController {
 			// Rows are written as they are read, so a long period does not build up in memory.
 			jdbc.sql("""
 					SELECT o.id, o.table_label, s.display_name, o.sent_at, o.status, l.name_snapshot,
-					       l.type_snapshot, l.category_snapshot, l.qty, l.unit_price_snapshot, l.status AS line_status,
+					       l.category_snapshot, l.qty, l.unit_price_snapshot, l.status AS line_status,
 					       l.note
 					FROM orders o
 					JOIN staff s ON s.id = o.sent_by
@@ -99,7 +99,6 @@ public class OrderExportController {
 		row.add(CsvWriter.timestamp(rs.getTimestamp("sent_at").toInstant(), zone));
 		row.add(rs.getString("status"));
 		row.add(rs.getString("name_snapshot"));
-		row.add(rs.getString("type_snapshot"));
 		row.add(rs.getString("category_snapshot"));
 		row.add(Long.toString(qty));
 		row.add(CsvWriter.amount(price));

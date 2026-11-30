@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 
 import ch.paynash.pos.common.IdempotencyFilter;
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.settings.Template;
 
 /**
@@ -41,8 +40,8 @@ class SalonOrderTest extends OrderTestSupport {
 		staff = waiterToken();
 		settingsService.applyTemplate(Template.SALON);
 		long face = category("Face");
-		facial = menu.insertItem(face, "Facial", ItemType.SERVICE, 12000, null, true, 60, 81);
-		tint = menu.insertItem(face, "Eyebrow tint", ItemType.SERVICE, 2500, null, true, null, 26);
+		facial = menu.insertItem(face, "Facial", 12000, null, true, 60, 81);
+		tint = menu.insertItem(face, "Eyebrow tint", 2500, null, true, null, 26);
 		laura = customer("Laura", "Meier");
 	}
 
@@ -57,7 +56,6 @@ class SalonOrderTest extends OrderTestSupport {
 			.andExpect(jsonPath("$.customerId").value(laura))
 			.andExpect(jsonPath("$.customerName").value("Laura Meier"))
 			.andExpect(jsonPath("$.waiter").value("anna Display"))
-			.andExpect(jsonPath("$.lines[*].type", contains("service", "service")))
 			.andExpect(jsonPath("$.lines[0].note").value("sensitive skin"))
 			.andExpect(jsonPath("$.total").value("170.00"))
 			.andExpect(jsonPath("$.invoice").doesNotExist());
@@ -90,7 +88,7 @@ class SalonOrderTest extends OrderTestSupport {
 	@Test
 	void servicesAndDrinksCanBeMixed() throws Exception {
 		// Spec order-taking, "Service and drink in one order".
-		long cola = item(category("Drinks"), "Cola", ItemType.DRINK, 450);
+		long cola = item(category("Drinks"), "Cola", 450);
 		confirm(staff, laura, line(facial, 1), line(cola, 1)).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.lines.length()").value(2));
 	}

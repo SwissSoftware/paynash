@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 /**
  * Spec ticket-printing, "Route lines by category": unassigned categories are not printed, and a category whose
@@ -18,9 +17,9 @@ class MissingPrinterTest extends PrintingTestSupport {
 	@Test
 	void categoryWithoutPrinterIsNotPrintedAndNoErrorIsShown() throws Exception {
 		String waiter = waiterToken();
-		printer("Bar", OFFLINE, ItemType.DRINK);
-		long cola = item("Drinks", "Cola", ItemType.DRINK);
-		long entry = item("Entrance", "Entry fee", ItemType.FOOD);
+		printer("Bar", OFFLINE, Station.BAR);
+		long cola = item("Drinks", "Cola", Station.BAR);
+		long entry = item("Entrance", "Entry fee", Station.KITCHEN);
 
 		long id = sendOrder(waiter, "12", line(cola, 1), line(entry, 1));
 
@@ -33,7 +32,7 @@ class MissingPrinterTest extends PrintingTestSupport {
 
 	@Test
 	void orderWithOnlyUnprintedCategoriesCreatesNoTicket() throws Exception {
-		long entry = item("Entrance", "Entry fee", ItemType.FOOD);
+		long entry = item("Entrance", "Entry fee", Station.KITCHEN);
 
 		long id = sendOrder(waiterToken(), "12", line(entry, 1));
 
@@ -45,7 +44,7 @@ class MissingPrinterTest extends PrintingTestSupport {
 		String waiter = waiterToken();
 		long kitchen = printerRepository.insert("Kitchen", OFFLINE, "local_printer", true, false, false);
 		long pass = printerRepository.insert("Pass", OFFLINE, "local_printer", true, false, false);
-		long pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		long pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		assign(kitchen, "Pizzas");
 		assign(pass, "Pizzas");
 
@@ -70,7 +69,7 @@ class MissingPrinterTest extends PrintingTestSupport {
 	void onlyTheActiveOfTwoPrintersPrints() throws Exception {
 		long kitchen = printerRepository.insert("Kitchen", OFFLINE, "local_printer", true, false, true);
 		long pass = printerRepository.insert("Pass", OFFLINE, "local_printer", true, false, false);
-		long pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		long pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		assign(kitchen, "Pizzas");
 		assign(pass, "Pizzas");
 
@@ -85,7 +84,7 @@ class MissingPrinterTest extends PrintingTestSupport {
 	@Test
 	void printerWithTicketsOffDoesNotCount() throws Exception {
 		long kitchen = printerRepository.insert("Kitchen", OFFLINE, "local_printer", false, false, true);
-		long pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		long pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		assign(kitchen, "Pizzas");
 
 		long id = sendOrder(waiterToken(), "12", line(pizza, 1));

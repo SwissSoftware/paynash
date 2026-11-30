@@ -1,7 +1,19 @@
 import 'package:flutter/material.dart';
 
-import 'item_visuals.dart';
 import 'menu_models.dart';
+
+/// Tile border colours, assigned to categories in menu order (spec menu-catalog, "Waiter menu view"). The first three
+/// are the former food, drink, and service colours.
+const categoryColors = [
+  Color(0xFFE65100),
+  Color(0xFF1565C0),
+  Color(0xFF6A1B9A),
+  Color(0xFF2E7D32),
+  Color(0xFFC62828),
+  Color(0xFF00838F),
+  Color(0xFF6D4C41),
+  Color(0xFFAD1457),
+];
 
 /// Image tiles for the active menu with a category filter. Order taking
 /// (task 4.9) reuses this through [onItemTap].
@@ -33,6 +45,14 @@ class _MenuBrowserState extends State<MenuBrowser> {
     final selected = categories.where((c) => c.id == _categoryId).toList();
     final shown = selected.isEmpty ? categories : selected;
     final items = [for (final c in shown) ...c.items];
+    // By the index in the full list, so a category keeps its colour when it is filtered.
+    final colorOf = {
+      for (final (i, c) in categories.indexed) c.id: categoryColors[i % categoryColors.length],
+    };
+    final colors = [
+      for (final c in shown)
+        for (final _ in c.items) colorOf[c.id]!,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,6 +79,7 @@ class _MenuBrowserState extends State<MenuBrowser> {
             itemCount: items.length,
             itemBuilder: (context, i) => MenuTile(
               item: items[i],
+              color: colors[i],
               imageUrl: widget.imageUrl,
               onTap: widget.onItemTap == null ? null : () => widget.onItemTap!(items[i]),
             ),
@@ -80,9 +101,12 @@ class _MenuBrowserState extends State<MenuBrowser> {
 }
 
 class MenuTile extends StatelessWidget {
-  const MenuTile({super.key, required this.item, required this.imageUrl, this.onTap});
+  const MenuTile({super.key, required this.item, required this.imageUrl, this.color, this.onTap});
 
   final MenuItemData item;
+
+  /// The border colour of the item's category; a neutral outline if null.
+  final Color? color;
   final String Function(String path) imageUrl;
   final VoidCallback? onTap;
 
@@ -94,7 +118,9 @@ class MenuTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: item.type.color, width: 2),
+        side: color == null
+            ? BorderSide(color: Theme.of(context).colorScheme.outlineVariant)
+            : BorderSide(color: color!, width: 2),
       ),
       child: InkWell(
         onTap: onTap,
@@ -114,7 +140,6 @@ class MenuTile extends StatelessWidget {
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => ItemPlaceholder(item: item),
                         ),
-                  Positioned(top: 6, right: 6, child: ItemTypeBadge(item.type)),
                 ],
               ),
             ),
@@ -142,8 +167,8 @@ class MenuTile extends StatelessWidget {
   }
 }
 
-/// Shown in the image area when an item has no image: a food, drink, or
-/// service icon.
+/// Shown in the image area when an item has no image: a neutral image icon,
+/// the same for every item (spec menu-catalog, "Item without image").
 /// The tile shows the name below it, so it is not repeated here; on small
 /// tiles (phones) it would not fit.
 class ItemPlaceholder extends StatelessWidget {
@@ -155,10 +180,12 @@ class ItemPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: Key('placeholder-${item.id}'),
-      color: item.type.color.withValues(alpha: 0.12),
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
       padding: const EdgeInsets.all(12),
       alignment: Alignment.center,
-      child: FittedBox(child: Icon(item.type.icon, size: 40, color: item.type.color)),
+      child: FittedBox(
+        child: Icon(Icons.image_outlined, size: 40, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
     );
   }
 }

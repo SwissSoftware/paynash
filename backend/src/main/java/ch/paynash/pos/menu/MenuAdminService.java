@@ -86,14 +86,14 @@ public class MenuAdminService {
 	 * {@code vatRate} is a percentage such as "8.1"; null keeps the current rate (8.1 % for new items), because the
 	 * apps only show it while VAT is on (spec menu-catalog, "VAT rate per item").
 	 */
-	public record ItemInput(long categoryId, String name, ItemType type, String price, String description,
+	public record ItemInput(long categoryId, String name, String price, String description,
 			boolean active, Integer durationMin, String vatRate) {
 	}
 
 	@Transactional
 	public MenuItem createItem(ItemInput in) {
 		category(in.categoryId(), "categoryId");
-		long id = menu.insertItem(in.categoryId(), in.name().trim(), in.type(), price(in.price()),
+		long id = menu.insertItem(in.categoryId(), in.name().trim(), price(in.price()),
 				blankToNull(in.description()), in.active(), duration(in), vatRate(in.vatRate(), VatRates.STANDARD));
 		return item(id);
 	}
@@ -102,7 +102,7 @@ public class MenuAdminService {
 	public MenuItem updateItem(long id, ItemInput in) {
 		MenuItem current = item(id);
 		category(in.categoryId(), "categoryId");
-		menu.updateItem(id, in.categoryId(), in.name().trim(), in.type(), price(in.price()),
+		menu.updateItem(id, in.categoryId(), in.name().trim(), price(in.price()),
 				blankToNull(in.description()), in.active(), duration(in),
 				vatRate(in.vatRate(), current.vatRatePermille()));
 		if (current.categoryId() != in.categoryId()) {
@@ -219,9 +219,6 @@ public class MenuAdminService {
 		Integer minutes = in.durationMin();
 		if (minutes == null) {
 			return null;
-		}
-		if (in.type() != ItemType.SERVICE) {
-			throw ApiException.validation("durationMin", "Only services have a duration");
 		}
 		if (minutes < 5 || minutes > 600) {
 			throw ApiException.validation("durationMin", "Duration must be between 5 and 600 minutes");

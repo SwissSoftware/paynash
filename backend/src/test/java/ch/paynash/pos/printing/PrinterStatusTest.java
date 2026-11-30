@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import ch.paynash.pos.menu.ItemType;
 
 /** Printer status monitoring (spec ticket-printing, "Printer status monitoring"; design D4). */
 class PrinterStatusTest extends PrintingTestSupport {
@@ -28,7 +27,7 @@ class PrinterStatusTest extends PrintingTestSupport {
 	@Test
 	void idlePrinterThatGoesAwayIsOfflineWithinFifteenSecondsAndReadyWhenBack() throws Exception {
 		var kitchen = fakePrinter();
-		long id = printer("Kitchen", kitchen.address(), ItemType.FOOD);
+		long id = printer("Kitchen", kitchen.address(), Station.KITCHEN);
 		assertThat(monitor.status(id).state()).isEqualTo(PrinterState.UNKNOWN);
 
 		monitor.checkDueNow();
@@ -49,7 +48,7 @@ class PrinterStatusTest extends PrintingTestSupport {
 
 	@Test
 	void checksAreSpacedByTheInterval() throws Exception {
-		long id = printer("Kitchen", fakePrinter().address(), ItemType.FOOD);
+		long id = printer("Kitchen", fakePrinter().address(), Station.KITCHEN);
 		monitor.checkDueNow();
 		var firstCheck = monitor.status(id).checkedAt();
 
@@ -65,8 +64,8 @@ class PrinterStatusTest extends PrintingTestSupport {
 	@Test
 	void deliveryResultsUpdateTheStatusAndABusyPrinterIsNotCheckedOver() throws Exception {
 		var bar = fakePrinter();
-		long id = printer("Bar", bar.address(), ItemType.DRINK);
-		long cola = item("Drinks", "Cola", ItemType.DRINK);
+		long id = printer("Bar", bar.address(), Station.BAR);
+		long cola = item("Drinks", "Cola", Station.BAR);
 		bar.paperEnd(true);
 		sendOrder(waiterToken(), "12", line(cola, 1));
 

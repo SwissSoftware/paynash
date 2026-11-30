@@ -29,8 +29,8 @@ Future<(AppHarness, int, int)> start(
       'city': 'Bern',
     };
   }
-  final croissant = b.addItem(b.addCategory('Bakery'), 'Croissant', 'food', '2.80');
-  b.addItem(b.addCategory('Catering'), 'Apéro', 'food', '520.00');
+  final croissant = b.addItem(b.addCategory('Bakery'), 'Croissant', '2.80');
+  b.addItem(b.addCategory('Catering'), 'Apéro', '520.00');
   final laura = b.salon.addCustomer('Laura', 'Meier');
   await app.start();
   await app.login(admin ? 'boss' : 'anna', admin ? '1111' : '4711');

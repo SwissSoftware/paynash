@@ -14,7 +14,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.jayway.jsonpath.JsonPath;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.menu.MenuRepository;
 import ch.paynash.pos.support.IntegrationTest;
 
@@ -27,8 +26,8 @@ abstract class OrderTestSupport extends IntegrationTest {
 		return menu.insertCategory(name);
 	}
 
-	protected long item(long categoryId, String name, ItemType type, int priceRappen) {
-		return menu.insertItem(categoryId, name, type, priceRappen, null, true, null, 81);
+	protected long item(long categoryId, String name, int priceRappen) {
+		return menu.insertItem(categoryId, name, priceRappen, null, true, null, 81);
 	}
 
 	protected ResultActions as(String token, MockHttpServletRequestBuilder request) throws Exception {

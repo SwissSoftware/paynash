@@ -2,31 +2,31 @@
 
 ## Purpose
 
-Defines the food and drink items (menu items) that waiters can order. It covers item type, category, price, availability, display order, and an optional image that makes items easy to recognize in the order screen.
+Defines the menu items (food, drinks, and services) that staff can order. It covers category, price, VAT rate, optional duration, availability, display order, and an optional image that makes items easy to recognize in the order screen.
 
 ## Requirements
 
-### Requirement: Admin manages menu items
-Admins SHALL create and edit menu items. Each item has a name (required, at most 80 characters), a type (`food`, `drink`, or `service`), a category, a price in CHF with exactly two decimals and a value of at least 0.00, a VAT rate, an optional short description, a display order, and an active flag. Items of type `service` MAY also have a duration in minutes. Items of all types MAY be mixed in one menu, independent of the enabled features.
+### Requirement: Admin manages items
+Admins SHALL create and edit menu items. Each item has a name (required, at most 80 characters), a category, a price in CHF with exactly two decimals and a value of at least 0.00, a VAT rate, an optional short description, an optional duration in minutes, a display order, and an active flag. Items have no type: food, drinks, and services are all plain items, told apart only by their category, name, and image. They MAY be mixed in one menu, independent of the enabled features.
 
 #### Scenario: Create a drink item
-- **WHEN** an admin creates an item "Espresso" of type `drink` in category "Hot drinks" with price 4.50
+- **WHEN** an admin creates an item "Espresso" in category "Hot drinks" with price 4.50
 - **THEN** the item is stored and appears in the waiter app under "Hot drinks"
 
 #### Scenario: Invalid price rejected
 - **WHEN** an admin saves an item with a negative price or more than two decimals
 - **THEN** the system rejects it with a validation error
 
-#### Scenario: Missing type rejected
-- **WHEN** an admin saves an item without a type
-- **THEN** the system rejects it, because the type is required for printer routing
+#### Scenario: No type asked
+- **WHEN** an admin opens the dialog to create an item
+- **THEN** the dialog asks for no type, and the item is saved with name, category, and price alone
 
 #### Scenario: Create a service
-- **WHEN** an admin creates the service "Facial" in category "Face" with price 120.00 and a duration of 60 minutes
-- **THEN** the service is stored and appears in the order screen under "Face"
+- **WHEN** an admin creates the item "Facial" in category "Face" with price 120.00 and a duration of 60 minutes
+- **THEN** the item is stored and appears in the order screen under "Face"
 
 #### Scenario: Hair salon with drinks
-- **WHEN** an admin creates the service "Haircut" in category "Hair" and the item "Espresso" of type `drink` in category "Drinks"
+- **WHEN** an admin creates the item "Haircut" in category "Hair" and the item "Espresso" in category "Drinks"
 - **THEN** both are stored, and both appear in the order screen
 
 ### Requirement: Categories
@@ -83,25 +83,37 @@ Admins SHALL be able to upload, replace, and remove one image per item. Accepted
 
 #### Scenario: Item without image
 - **WHEN** an item has no image
-- **THEN** the waiter app shows a placeholder tile with the item name and a food or drink icon
+- **THEN** the waiter app shows a neutral placeholder tile with the item name, which looks the same for every item
 
 ### Requirement: Waiter menu view
-The waiter app SHALL show active items grouped by category, ordered by display order, with image, name, and price. Food and drink items SHALL be visually distinguishable. Users SHALL be able to filter by category.
+The waiter app SHALL show active items grouped by category, ordered by display order, with image, name, and price. Tiles SHALL NOT show a type badge; the image identifies the item. Each tile's border SHALL have the colour of its category, picked automatically from a fixed palette by the category's position in the menu, so the same category has the same colour with or without a filter. Users SHALL be able to filter by category.
 
 #### Scenario: Browse by category
 - **WHEN** a waiter selects the category "Pizzas"
 - **THEN** only the active items in "Pizzas" are shown as image tiles with name and price
 
-### Requirement: Service duration
-The duration of a service SHALL be a whole number of minutes from 5 to 600. It SHALL be shown on the service tile and SHALL NOT affect prices or invoices.
+#### Scenario: No type badge
+- **WHEN** a waiter views the tiles "Cola" and "Margherita"
+- **THEN** both tiles show image, name, and price, and no food or drink badge
+
+#### Scenario: Border colour per category
+- **WHEN** a waiter views "All", and "Cola" and "Fanta" are in "Soft drinks" and "Margherita" is in "Pizza"
+- **THEN** "Cola" and "Fanta" have the same border colour, "Margherita" has a different one, and filtering by "Pizza" keeps the colour of "Margherita"
+
+### Requirement: Item duration
+Any item MAY have a duration. The duration SHALL be a whole number of minutes from 5 to 600. It SHALL be shown on the item's tile and SHALL NOT affect prices or invoices. An item without a duration SHALL show no duration.
 
 #### Scenario: Invalid duration rejected
-- **WHEN** an admin saves a service with a duration of 0 or 900 minutes
+- **WHEN** an admin saves an item with a duration of 0 or 900 minutes
 - **THEN** the system rejects it with a validation error
 
 #### Scenario: Duration on the tile
 - **WHEN** staff open the order screen and "Facial" has a duration of 60 minutes
 - **THEN** the tile shows "Facial", "120.00", and "60 min"
+
+#### Scenario: Duration on any item
+- **WHEN** an admin gives the item "Brunch buffet" in category "Food" a duration of 90 minutes
+- **THEN** the duration is saved and the tile shows "90 min"
 
 ### Requirement: VAT rate per item
 Each item SHALL have a VAT rate of 8.1 %, 2.6 %, 3.8 %, or 0 %. New items SHALL get 8.1 % unless the admin chooses another rate. The VAT rate SHALL be shown and editable only while VAT is turned on. Each order line SHALL keep the VAT rate that was valid when the line was added.
@@ -117,10 +129,3 @@ Each item SHALL have a VAT rate of 8.1 %, 2.6 %, 3.8 %, or 0 %. New items SHALL 
 #### Scenario: Invalid rate rejected
 - **WHEN** an admin saves an item with the VAT rate 7.7 %
 - **THEN** the system rejects it with a validation error
-
-### Requirement: Service placeholder tile
-A service without an image SHALL be shown as a placeholder tile with its name and a service icon.
-
-#### Scenario: Service without image
-- **WHEN** the service "Manicure" has no image
-- **THEN** the order screen shows a placeholder tile with "Manicure" and a service icon

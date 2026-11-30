@@ -8,7 +8,6 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 /** Snapshots of the tickets an order produces (spec ticket-printing, "Route lines by category" and "Ticket content"). */
 class TicketRenderingTest extends PrintingTestSupport {
@@ -29,11 +28,11 @@ class TicketRenderingTest extends PrintingTestSupport {
 	void setUp() throws Exception {
 		waiter = waiterToken();
 		admin = adminToken();
-		printer("Bar", OFFLINE, ItemType.DRINK);
-		printer("Kitchen", OFFLINE, ItemType.FOOD);
-		cola = item("Drinks", "Cola", ItemType.DRINK);
-		beer = item("Drinks", "Beer", ItemType.DRINK);
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		printer("Bar", OFFLINE, Station.BAR);
+		printer("Kitchen", OFFLINE, Station.KITCHEN);
+		cola = item("Drinks", "Cola", Station.BAR);
+		beer = item("Drinks", "Beer", Station.BAR);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		clock.set("2026-10-29T18:30:00Z");
 	}
 
@@ -42,7 +41,7 @@ class TicketRenderingTest extends PrintingTestSupport {
 		long id = sendOrder(waiter, "12", line(cola, 2), line(pizza, 1, "extra spicy"), line(beer, 1));
 
 		assertThat(jobs(id)).hasSize(2);
-		assertThat(job(id, ItemType.DRINK).content()).isEqualTo("""
+		assertThat(job(id, Station.BAR).content()).isEqualTo("""
 				# BAR 0001
 				# Table 12
 				# Order %d
@@ -51,7 +50,7 @@ class TicketRenderingTest extends PrintingTestSupport {
 				%s
 				# 2 x Cola
 				# 1 x Beer""".formatted(id, LINE));
-		assertThat(job(id, ItemType.FOOD).content()).isEqualTo("""
+		assertThat(job(id, Station.KITCHEN).content()).isEqualTo("""
 				# KITCHEN 0001
 				# Table 12
 				# Order %d
@@ -60,8 +59,8 @@ class TicketRenderingTest extends PrintingTestSupport {
 				%s
 				# 1 x Margherita
 				#   > extra spicy""".formatted(id, LINE));
-		assertThat(job(id, ItemType.DRINK).printerName()).isEqualTo("Bar");
-		assertThat(job(id, ItemType.FOOD).printerName()).isEqualTo("Kitchen");
+		assertThat(job(id, Station.BAR).printerName()).isEqualTo("Bar");
+		assertThat(job(id, Station.KITCHEN).printerName()).isEqualTo("Kitchen");
 		assertThat(jobs(id)).allSatisfy(j -> {
 			assertThat(j.kind()).isEqualTo(PrintJob.Kind.NORMAL);
 			assertThat(j.status()).isEqualTo(PrintJob.Status.PENDING);
@@ -129,7 +128,7 @@ class TicketRenderingTest extends PrintingTestSupport {
 	@Test
 	void reprintIsTheSameTicketMarkedReprint() throws Exception {
 		long id = sendOrder(waiter, "12", line(pizza, 1));
-		PrintJob original = job(id, ItemType.FOOD);
+		PrintJob original = job(id, Station.KITCHEN);
 		jobRepository.markFailed(original.id(), "paper end");
 
 		postJson(waiter, "/orders/" + id + "/tickets/" + original.id() + "/reprint", "").andExpect(status().isCreated());

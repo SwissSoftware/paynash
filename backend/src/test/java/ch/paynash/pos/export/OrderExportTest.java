@@ -19,14 +19,13 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.jayway.jsonpath.JsonPath;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.menu.MenuRepository;
 import ch.paynash.pos.support.IntegrationTest;
 
 /** Spec order-export. */
 class OrderExportTest extends IntegrationTest {
 
-	private static final String HEADER = "order_id,table,waiter,sent_at,order_status,item_name,item_type,category,"
+	private static final String HEADER = "order_id,table,waiter,sent_at,order_status,item_name,category,"
 			+ "quantity,unit_price,line_total,line_status,note";
 
 	@Autowired
@@ -44,8 +43,8 @@ class OrderExportTest extends IntegrationTest {
 	void setUp() throws Exception {
 		admin = adminToken();
 		waiter = waiterToken();
-		cola = menu.insertItem(menu.insertCategory("Drinks"), "Cola", ItemType.DRINK, 450, null, true, null, 81);
-		roesti = menu.insertItem(menu.insertCategory("Mains"), "Rösti", ItemType.FOOD, 1850, null, true, null, 81);
+		cola = menu.insertItem(menu.insertCategory("Drinks"), "Cola", 450, null, true, null, 81);
+		roesti = menu.insertItem(menu.insertCategory("Mains"), "Rösti", 1850, null, true, null, 81);
 	}
 
 	@Test
@@ -65,10 +64,10 @@ class OrderExportTest extends IntegrationTest {
 					"attachment; filename=\"orders_2026-10-01_2026-10-01.csv\""));
 
 		assertThat(lines(result)).containsExactly(HEADER,
-				first + ",12,anna Display,2026-10-01T00:00:00+02:00,sent,Cola,drink,Drinks,2,4.50,9.00,sent,",
-				first + ",12,anna Display,2026-10-01T00:00:00+02:00,sent,Rösti,food,Mains,1,18.50,18.50,sent,"
+				first + ",12,anna Display,2026-10-01T00:00:00+02:00,sent,Cola,Drinks,2,4.50,9.00,sent,",
+				first + ",12,anna Display,2026-10-01T00:00:00+02:00,sent,Rösti,Mains,1,18.50,18.50,sent,"
 						+ "\"ohne \"\"Zwiebeln\"\", bitte\"",
-				last + ",3,anna Display,2026-10-01T23:59:59+02:00,sent,Rösti,food,Mains,1,18.50,18.50,sent,");
+				last + ",3,anna Display,2026-10-01T23:59:59+02:00,sent,Rösti,Mains,1,18.50,18.50,sent,");
 	}
 
 	@Test
@@ -83,7 +82,7 @@ class OrderExportTest extends IntegrationTest {
 			.andExpect(status().isOk());
 
 		assertThat(lines(export("from=2026-10-01&to=2026-10-01"))).element(1)
-			.isEqualTo(id + ",12,anna Display,2026-10-01T12:00:00+02:00,sent,Cola,drink,Drinks,2,4.50,0.00,cancelled,");
+			.isEqualTo(id + ",12,anna Display,2026-10-01T12:00:00+02:00,sent,Cola,Drinks,2,4.50,0.00,cancelled,");
 	}
 
 	@Test

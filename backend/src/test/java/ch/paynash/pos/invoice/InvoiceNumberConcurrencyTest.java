@@ -17,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import ch.paynash.pos.auth.AuthenticatedStaff;
 import ch.paynash.pos.common.ApiException;
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.staff.Role;
 
 /** Invoice numbers have no gaps and no duplicates under load (spec invoicing, "Invoice numbers"; design D5). */
@@ -80,7 +79,7 @@ class InvoiceNumberConcurrencyTest extends InvoiceTestSupport {
 		// Force a failure after the number was taken: a temporary constraint rejects the insert of a 0.07 invoice.
 		jdbc.sql("ALTER TABLE invoice ADD CONSTRAINT test_no_total_7 CHECK (total_rappen <> 7)").update();
 		try {
-			long seven = menu.insertItem(menu.insertCategory("Test"), "Seven", ItemType.SERVICE, 7, null, true, null,
+			long seven = menu.insertItem(menu.insertCategory("Test"), "Seven", 7, null, true, null,
 					81);
 			long failing = confirm(laura, line(seven, 1));
 			try {
