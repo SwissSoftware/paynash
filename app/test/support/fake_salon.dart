@@ -95,7 +95,7 @@ class FakeSalon {
           );
         }
       }
-      settings = {...settings, 'features': requested, 'template': 'custom'};
+      settings = {...settings, 'features': requested};
       return FakeBackend._json(200, settings);
     }
     if (path == '/admin/settings/terms' && r.method == 'PUT') {
@@ -107,7 +107,6 @@ class FakeSalon {
       settings = {
         ...settings,
         'terms': {for (final key in ['waiter', 'items', 'send']) key: (body![key] as String).trim()},
-        'template': 'custom',
       };
       return FakeBackend._json(200, settings);
     }

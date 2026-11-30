@@ -24,7 +24,9 @@ The template also sets the **Terms**: waiters are called **Staff**, menu items *
 
 You can adjust single features later under **Features**, for example switch on **Tables** for a salon with a
 café corner. Switching a feature off hides its functions but keeps all data. The sales report needs invoices, so it
-can only be switched on while invoices are on.
+can only be switched on while invoices are on. Adjusting features or renaming terms keeps the template: Settings
+still shows **Salon** as selected. To go back to the salon defaults, tap **Salon** again and confirm; this sets the
+features and terms of the template again (for example, **Tables** is switched off) and changes no other data.
 
 Walk-in guests without a customer record can also get an invoice (receipt without recipient) up to CHF 400.00; above
 that, Paynash asks for a customer (change `invoices-without-customer`). In the report they appear as **Ohne Kunde**.

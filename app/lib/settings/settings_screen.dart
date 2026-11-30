@@ -229,10 +229,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             for (final template in BusinessTemplate.values)
               if (template != BusinessTemplate.custom)
-                OutlinedButton(
+                // A chip marks the active template; every tap, including on the
+                // selected chip, confirms and applies the template again (design D3).
+                ChoiceChip(
                   key: Key('template-${template.name}'),
-                  onPressed: _busy ? null : () => _applyTemplate(template),
-                  child: Text(template.label),
+                  label: Text(template.label),
+                  selected: _settings.template == template,
+                  onSelected: _busy ? null : (_) => _applyTemplate(template),
                 ),
           ],
         ),
