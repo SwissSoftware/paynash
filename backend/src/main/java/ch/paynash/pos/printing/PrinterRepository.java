@@ -67,6 +67,11 @@ public class PrinterRepository {
 	// --- category assignment (change printer-category-routing, design D1)
 
 	/** A menu category as shown with a printer. */
+	/** Its categories and stations go with it; its tickets and line routing keep a NULL reference (V20). */
+	public void delete(long id) {
+		jdbc.sql("DELETE FROM printer WHERE id = ?").param(id).update();
+	}
+
 	public record CategoryRef(long id, String name) {
 	}
 
@@ -159,6 +164,18 @@ public class PrinterRepository {
 			.query((RowCallbackHandler) rs -> result.computeIfAbsent(rs.getLong("order_line_id"), k -> new ArrayList<>())
 				.add(map(rs, 0)));
 		return result;
+	}
+
+	/** The lines that were routed to a printer that was deleted since (change delete-printers, design D2). */
+	public java.util.Set<Long> linesOfDeletedPrinters(Collection<Long> orderLineIds) {
+		if (orderLineIds.isEmpty()) {
+			return java.util.Set.of();
+		}
+		return new java.util.HashSet<>(jdbc
+			.sql("SELECT order_line_id FROM order_line_printer WHERE printer_id IS NULL AND order_line_id = ANY (?)")
+			.param(orderLineIds.toArray(Long[]::new))
+			.query(Long.class)
+			.list());
 	}
 
 	/**

@@ -45,7 +45,7 @@ Each production ticket SHALL show, in large readable text, the printer's ticket 
 - **THEN** the ticket shows the note directly below that line, together with the ticket number, table, waiter, time, and order number
 
 ### Requirement: Cancellation tickets
-When a sent line is cancelled, including when its order is voided, the system SHALL print a ticket marked clearly as a cancellation ("STORNO") on each printer the line was routed to when it was sent, following the same rules for inactive printers as sent orders. Changing a category's printers later SHALL NOT change where its sent lines are cancelled. The ticket SHALL show the table, the order number, the quantity, the item, and the reason. Voiding an order SHALL create at most one cancellation ticket per printer.
+When a sent line is cancelled, including when its order is voided, the system SHALL print a ticket marked clearly as a cancellation ("STORNO") on each printer the line was routed to when it was sent, following the same rules for inactive printers as sent orders. Changing a category's printers later SHALL NOT change where its sent lines are cancelled. If a printer the line was routed to was deleted, the STORNO ticket SHALL go to the printers its category is assigned to at the time of the cancellation instead. The ticket SHALL show the table, the order number, the quantity, the item, and the reason. Voiding an order SHALL create at most one cancellation ticket per printer.
 
 #### Scenario: Cancel drink
 - **WHEN** a sent "Beer" line is cancelled
@@ -62,6 +62,10 @@ When a sent line is cancelled, including when its order is voided, the system SH
 #### Scenario: Cancel a line that was not printed
 - **WHEN** a sent line of a category that was assigned to no printer is cancelled
 - **THEN** no STORNO ticket is created
+
+#### Scenario: Printer of the line was deleted
+- **WHEN** a "Beer" line was printed on "Bar", "Bar" was deleted, "Beer" is now assigned to "Bar 2", and the line is cancelled
+- **THEN** "Bar 2" prints the STORNO ticket
 
 ### Requirement: Print status, retry, and failure visibility
 Each ticket SHALL have a status: `pending`, `printing`, `printed`, `unclear`, or `failed`. A ticket SHALL be `unclear` when the printer may have printed it, and `failed` only when it certainly did not print and cannot print without a configuration change. Unclear and failed tickets SHALL be shown to waiters, admins, and the stations with the printer's error. Printing SHALL NOT block or undo saving the order.
@@ -233,3 +237,26 @@ The printer configuration SHALL show the menu categories that no active printer 
 #### Scenario: Category only on inactive printer
 - **WHEN** "Soft drinks" is assigned only to the inactive printer "Bar"
 - **THEN** the printer page lists "Soft drinks" under the categories that are not printed
+
+### Requirement: Delete printers
+An admin SHALL be able to delete a printer after confirming it, also when it has printed tickets. Its category and station assignments SHALL be removed with it. Tickets it printed SHALL keep showing its name. A printer with tickets that are pending, being printed, or unclear and not resolved SHALL NOT be deleted. Only admins SHALL be able to delete printers.
+
+#### Scenario: Delete a printer added by mistake
+- **WHEN** an admin deletes the printer "Test" that never printed a ticket
+- **THEN** "Test" disappears from the printer list
+
+#### Scenario: Delete a used printer
+- **WHEN** "Bar" printed tickets for table 12 and an admin deletes "Bar"
+- **THEN** "Bar" disappears from the printer list, its categories show up as not printed unless another printer has them, and the order history still shows the tickets as printed on "Bar"
+
+#### Scenario: Open tickets block the delete
+- **WHEN** "Kitchen" has a pending ticket and an admin deletes "Kitchen"
+- **THEN** the system rejects it, says that the printer still has open tickets, and nothing changes
+
+#### Scenario: Reprint a ticket of a deleted printer
+- **WHEN** "Bar" was deleted and a waiter reprints a ticket that was printed on "Bar"
+- **THEN** the reprint fails with "printer was deleted" and nothing is printed
+
+#### Scenario: Only admins delete printers
+- **WHEN** a waiter tries to delete a printer
+- **THEN** the system rejects the request with 403 Forbidden and nothing changes

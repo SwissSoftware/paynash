@@ -15,7 +15,9 @@ Do this once per printer, e.g. after unpacking or after a factory reset.
    `192.168.1.50`.
 3. **Print the status sheet** to check the address: switch the printer off, hold the *Feed* button, switch it on, and
    release *Feed* when printing starts. The sheet shows the IP address, subnet, and MAC address.
-4. **Open the web configuration** at `http://<printer-ip>/` in a browser on the same network. The default login is
+4. **Open the web configuration** at `http://<printer-ip>/` in a browser on the same network. Instead of typing the
+   address, you can use **Find printers in the network** in the app (see below): a printer with ePOS-Print still off
+   is listed with **Open setup**, which opens this page. The default login is
    user `epson`; the default password is printed on the label on the bottom of the printer (on older firmware it is
    the printer's serial number). Change the password when asked.
 5. **Enable ePOS-Print:** *Configuration → ePOS-Print → Enable*, then *Send* / restart the printer if asked.
@@ -36,9 +38,21 @@ Do this once per printer, e.g. after unpacking or after a factory reset.
 
 As admin, open **Printers**:
 
-1. **Add printer** with a name (e.g. "Kitchen"), the address from step 2 (an IP, optionally with `:port`, or a full
+1. **Find printers in the network** (optional) searches the network of the device you use, or the network you enter
+   (its first three numbers, e.g. `192.168.1`), for Epson printers. It takes a few seconds and prints nothing. Each
+   printer found is listed with its address:
+   - *ePOS-Print ready*: **Add** opens the printer form with the address filled in; continue with the next step.
+   - *ePOS-Print off*: **Open setup** opens the printer's web configuration; enable ePOS-Print (step 5 above) and
+     search again.
+   - *Added as …*: the printer is already configured.
+
+   The search shows the printer's current address. Still give the printer a fixed address (printer setup, step 2),
+   otherwise the printer can get another address later and the server no longer reaches it. If the app asks for the
+   network (for example when the server runs in Docker Desktop on a Mac or Windows), enter the network of the
+   printers.
+2. **Add printer** with a name (e.g. "Kitchen"), the address from step 2 (an IP, optionally with `:port`, or a full
    `http://` / `https://` URL), the device ID from step 6, and the type: **Food (kitchen)** or **Drinks (bar)**.
-2. Press **Test print**. The printer prints a test ticket with umlauts, and the app says whether it worked or shows
+3. Press **Test print**. The printer prints a test ticket with umlauts, and the app says whether it worked or shows
    the printer's error.
 
 Each type is printed by at most one active printer. To swap a printer, deactivate the old one first, then activate the
@@ -109,6 +123,16 @@ tickets follow the category assignment as everywhere; a salon simply assigns no 
 
 ## Hardware test
 
-Not done yet (task 5.8): run the test print on a real TM-m30III, check that umlauts (ä, ö, ü, é) print correctly, the
-cut, and readability, and try paper end and cover open. Record the results and photos of the test tickets here. If
-umlauts print wrong, the ticket text needs a different code page or transliteration (design D3, Risks).
+Run the test print on a real TM-m30III, check that umlauts (ä, ö, ü, é) print correctly, the cut, and readability,
+and try paper end and cover open. Record the results and photos of the test tickets here. If umlauts print wrong, the
+ticket text needs a different code page or transliteration (design D3, Risks).
+
+| Check | Result | Date |
+|---|---|---|
+| Printing over ePOS (test print, tickets, receipt) | OK, after the HTTP/1.1 fix (`fix-epos-http-version`) | 2026-11-30 |
+| Umlauts and accents (test print line `ä ö ü Ä Ö Ü é è à ç`) | OK, printed cleanly; no code page change needed | 2026-11-30 |
+| Cut | open | |
+| Readability (font size, layout) | open | |
+| Paper end | open | |
+| Cover open | open | |
+| Photos of the test tickets | open | |

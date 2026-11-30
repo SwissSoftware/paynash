@@ -68,6 +68,46 @@ class PrinterData {
   final List<({String name, DateTime? lastSeenAt})> stations;
 }
 
+/// A printer found by the network search (change add-printer-discovery).
+class FoundPrinter {
+  FoundPrinter({
+    required this.address,
+    required this.ready,
+    this.hint,
+    this.configuredId,
+    this.configuredName,
+  });
+
+  factory FoundPrinter.fromJson(Map<String, dynamic> json) {
+    final configured = json['configuredPrinter'] as Map<String, dynamic>?;
+    return FoundPrinter(
+      address: json['address'] as String,
+      ready: json['state'] == 'READY',
+      hint: json['hint'] as String?,
+      configuredId: configured?['id'] as int?,
+      configuredName: configured?['name'] as String?,
+    );
+  }
+
+  final String address;
+
+  /// ePOS-Print answers; otherwise it is an Epson printer with ePOS-Print off.
+  final bool ready;
+
+  /// Why an ePOS answer was not a plain success, e.g. another device ID.
+  final String? hint;
+
+  /// The configured printer with this address, if any.
+  final int? configuredId;
+  final String? configuredName;
+
+  bool get configured => configuredId != null;
+}
+
+/// The result of a printer search: the network searched ("192.168.1") and
+/// the printers found, in address order.
+typedef PrinterSearch = ({String network, int durationMs, List<FoundPrinter> printers});
+
 /// The printers, and the categories that no active printer with tickets on
 /// prints (information only: printing is opt-in per category).
 typedef PrinterList = ({
@@ -159,6 +199,25 @@ class PrintersApi {
       active,
     ),
   );
+
+  /// Searches [network] (first three numbers, e.g. "192.168.1"), or the
+  /// network of this device when it is null or empty. Prints nothing.
+  Future<PrinterSearch> discover({String? network}) async {
+    final json = await _api.post('/admin/printers/discover', {
+      if (network != null && network.trim().isNotEmpty) 'network': network.trim(),
+    }) as Map<String, dynamic>;
+    return (
+      network: json['network'] as String,
+      durationMs: json['durationMs'] as int,
+      printers: [
+        for (final p in json['printers'] as List) FoundPrinter.fromJson(p as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// Deletes the printer; its tickets keep its name. Fails while it has open
+  /// tickets (change delete-printers).
+  Future<void> delete(int id) => _api.delete('/admin/printers/$id');
 
   /// Prints a test ticket now. Returns null on success, else the printer's
   /// error.

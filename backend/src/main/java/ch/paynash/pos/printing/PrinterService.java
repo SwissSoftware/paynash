@@ -18,10 +18,14 @@ public class PrinterService {
 
 	private final TicketRenderer renderer;
 
-	public PrinterService(PrinterRepository printers, EposClient epos, TicketRenderer renderer) {
+	private final PrintJobRepository jobs;
+
+	public PrinterService(PrinterRepository printers, EposClient epos, TicketRenderer renderer,
+			PrintJobRepository jobs) {
 		this.printers = printers;
 		this.epos = epos;
 		this.renderer = renderer;
+		this.jobs = jobs;
 	}
 
 	public record PrinterInput(String name, String address, String deviceId, boolean printsTickets,
@@ -84,6 +88,20 @@ public class PrinterService {
 
 	public List<PrinterRepository.StationSeen> stationsShowing(long printerId) {
 		return printers.stationsShowing(printerId);
+	}
+
+	/**
+	 * Deletes the printer, also when it printed before (change delete-printers): its tickets keep its name. Refused
+	 * while it has open tickets, which would otherwise never be printed or resolved (design D4).
+	 */
+	@Transactional
+	public void delete(long id) {
+		get(id);
+		if (jobs.hasOpenJobs(id)) {
+			throw ApiException.conflict("The printer still has open tickets: let them finish, resolve them at the "
+					+ "station, or deactivate the printer instead");
+		}
+		printers.delete(id);
 	}
 
 	public Printer get(long id) {

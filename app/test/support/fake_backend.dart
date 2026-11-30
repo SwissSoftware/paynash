@@ -545,6 +545,20 @@ class FakeBackend {
   /// Names of printers a test print was sent to.
   final testPrints = <String>[];
 
+  /// Names of printers that still have open tickets, so deleting them is
+  /// refused (change delete-printers).
+  final printersWithOpenTickets = <String>{};
+
+  /// The network of the admin's device as the server sees it; null means
+  /// unknown, so the search asks for the network (add-printer-discovery).
+  String? discoveryDeviceNetwork = '192.168.1';
+
+  /// Printers the search finds per network: address, state, and hint.
+  final foundPrinters = <String, List<Map<String, dynamic>>>{};
+
+  /// The network sent with each search (null: the device's network).
+  final discoverRequests = <String?>[];
+
   /// A printer that prints the lines of [categoryIds] if [tickets] is on, and
   /// invoice receipts if [receipts] is on (change printer-category-routing).
   int addPrinter(
@@ -579,6 +593,35 @@ class FakeBackend {
 
   http.Response? _printerRoutes(http.Request r, Map<String, dynamic>? body) {
     final path = r.url.path;
+    if (path == '/admin/printers/discover' && r.method == 'POST') {
+      final network = (body?['network'] as String?) ?? discoveryDeviceNetwork;
+      discoverRequests.add(body?['network'] as String?);
+      if (network == null) {
+        return _problem(400, 'Validation failed', {'network': 'Enter the network to search, e.g. 192.168.1'});
+      }
+      if (!RegExp(r'^(10|172|192)\.\d{1,3}\.\d{1,3}$').hasMatch(network)) {
+        return _problem(400, 'Validation failed', {
+          'network': 'Enter a private network as its first three numbers, e.g. 192.168.1',
+        });
+      }
+      String? host(String a) => a.replaceFirst(RegExp(r'^https?://'), '').replaceFirst(RegExp(r'/$'), '');
+      return _json(200, {
+        'network': network,
+        'durationMs': 2800,
+        'printers': [
+          for (final f in foundPrinters[network] ?? const <Map<String, dynamic>>[])
+            {
+              ...f,
+              'configuredPrinter': () {
+                for (final p in printers) {
+                  if (host(p['address'] as String) == f['address']) return {'id': p['id'], 'name': p['name']};
+                }
+                return null;
+              }(),
+            },
+        ],
+      });
+    }
     if (path == '/admin/printers' && r.method == 'GET') {
       bool printed(Map<String, dynamic> c) => printers.any(
         (p) =>
@@ -597,6 +640,18 @@ class FakeBackend {
     final match = RegExp(r'^/admin/printers(?:/(\d+))?(/test)?$').firstMatch(path);
     if (match == null) return null;
     final id = match.group(1) == null ? null : int.parse(match.group(1)!);
+    if (r.method == 'DELETE') {
+      final p = printers.firstWhere((p) => p['id'] == id);
+      if (printersWithOpenTickets.contains(p['name'])) {
+        return _problem(
+          409,
+          'The printer still has open tickets: let them finish, resolve them at the station, or '
+          'deactivate the printer instead',
+        );
+      }
+      printers.remove(p);
+      return http.Response('', 204);
+    }
     if (match.group(2) != null) {
       final p = printers.firstWhere((p) => p['id'] == id);
       testPrints.add(p['name'] as String);

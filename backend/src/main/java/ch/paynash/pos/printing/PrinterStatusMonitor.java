@@ -56,6 +56,11 @@ public class PrinterStatusMonitor {
 		this.interval = interval;
 	}
 
+	/** Drops what is known about a deleted printer. */
+	public void forget(long printerId) {
+		statuses.remove(printerId);
+	}
+
 	public Status status(long printerId) {
 		return statuses.getOrDefault(printerId, UNKNOWN);
 	}

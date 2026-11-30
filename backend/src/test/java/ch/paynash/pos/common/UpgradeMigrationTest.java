@@ -167,6 +167,39 @@ class UpgradeMigrationTest {
 		jdbc.sql("DROP SCHEMA " + SCHEMA + " CASCADE").update();
 	}
 
+	/** Change delete-printers, design D1 and D2: deleting a used printer keeps its tickets and line routing. */
+	@Test
+	void deletePrintersMigrationKeepsTicketNamesAndMarksLinesOfDeletedPrinters() {
+		jdbc.sql("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE").update();
+		flyway("19").migrate();
+		in(SCHEMA, """
+				INSERT INTO staff (id, username, display_name, role, pin_hash) OVERRIDING SYSTEM VALUE
+				    VALUES (1, 'anna', 'Anna', 'waiter', 'h');
+				INSERT INTO category (id, name) OVERRIDING SYSTEM VALUE VALUES (1, 'Drinks');
+				INSERT INTO menu_item (id, category_id, name, price_rappen) OVERRIDING SYSTEM VALUE
+				    VALUES (1, 1, 'Cola', 450);
+				INSERT INTO printer (id, name, address, prints_tickets) OVERRIDING SYSTEM VALUE
+				    VALUES (1, 'Bar', '10.0.0.6', true), (2, 'Pass', '10.0.0.7', true);
+				INSERT INTO orders (id, table_label, sent_by, sent_at) OVERRIDING SYSTEM VALUE VALUES (1, '12', 1, now());
+				INSERT INTO order_line (id, order_id, menu_item_id, name_snapshot, category_snapshot,
+				    unit_price_snapshot, qty) OVERRIDING SYSTEM VALUE VALUES (1, 1, 1, 'Cola', 'Drinks', 450, 1);
+				INSERT INTO order_line_printer (order_line_id, printer_id) VALUES (1, 1), (1, 2);
+				INSERT INTO print_job (order_id, printer_id, kind, content, status, ticket_no, created_at)
+				    VALUES (1, 1, 'normal', 'x', 'printed', 1, now());
+				""");
+
+		assertThat(flyway(null).migrate().success).isTrue();
+		assertThat(rows("SELECT printer_name FROM print_job")).containsExactly("Bar");
+
+		in(SCHEMA, "DELETE FROM printer WHERE id = 1;");
+
+		assertThat(rows("SELECT coalesce(printer_id::text, 'null') || ':' || printer_name FROM print_job"))
+			.containsExactly("null:Bar");
+		assertThat(rows("SELECT coalesce(printer_id::text, 'null') FROM order_line_printer ORDER BY printer_id"))
+			.containsExactly("2", "null");
+		jdbc.sql("DROP SCHEMA " + SCHEMA + " CASCADE").update();
+	}
+
 	/** Spec business-features, "Existing installations keep their behaviour": event installation. */
 	@Test
 	void businessFeaturesMigrationTurnsEventModeIntoEventTemplate() {

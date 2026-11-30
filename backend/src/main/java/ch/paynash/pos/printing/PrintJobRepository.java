@@ -14,7 +14,8 @@ import org.springframework.stereotype.Repository;
 public class PrintJobRepository {
 
 	private static final String SELECT = """
-			SELECT j.id, j.order_id, j.invoice_id, j.printer_id, p.name AS printer_name, j.kind, j.content,
+			SELECT j.id, j.order_id, j.invoice_id, j.printer_id, coalesce(p.name, j.printer_name) AS printer_name, j.kind,
+			       j.content,
 			       j.status, j.attempts, j.waiting_reason, j.last_error, j.first_attempt_at, j.next_attempt_at, j.reprint_of,
 			       j.ticket_no, j.line_count, j.resolution, j.resolved_at, j.created_at,
 			       EXISTS (SELECT 1 FROM print_job r WHERE r.reprint_of = j.id) AS reprinted
@@ -30,10 +31,10 @@ public class PrintJobRepository {
 	public long insertPending(Long orderId, Long invoiceId, long printerId, PrintJob.Kind kind, String content,
 			Long reprintOf, int ticketNo, int lineCount, Instant now) {
 		return jdbc.sql("""
-				INSERT INTO print_job (order_id, invoice_id, printer_id, kind, content, reprint_of, ticket_no,
-				                       line_count, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""")
-			.params(orderId, invoiceId, printerId, kind.dbValue(), content, reprintOf, ticketNo,
+				INSERT INTO print_job (order_id, invoice_id, printer_id, printer_name, kind, content, reprint_of,
+				                       ticket_no, line_count, created_at)
+				VALUES (?, ?, ?, (SELECT name FROM printer WHERE id = ?), ?, ?, ?, ?, ?, ?) RETURNING id""")
+			.params(orderId, invoiceId, printerId, printerId, kind.dbValue(), content, reprintOf, ticketNo,
 					lineCount, Timestamp.from(now))
 			.query(Long.class)
 			.single();
@@ -46,10 +47,10 @@ public class PrintJobRepository {
 	public long insertFailed(Long orderId, Long invoiceId, Long printerId, PrintJob.Kind kind, String content,
 			Long reprintOf, int lineCount, String error, Instant now) {
 		return jdbc.sql("""
-				INSERT INTO print_job (order_id, invoice_id, printer_id, kind, content, reprint_of, line_count, status,
-				                       last_error, created_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, 'failed', ?, ?) RETURNING id""")
-			.params(orderId, invoiceId, printerId, kind.dbValue(), content, reprintOf, lineCount, error,
+				INSERT INTO print_job (order_id, invoice_id, printer_id, printer_name, kind, content, reprint_of,
+				                       line_count, status, last_error, created_at)
+				VALUES (?, ?, ?, (SELECT name FROM printer WHERE id = ?), ?, ?, ?, ?, 'failed', ?, ?) RETURNING id""")
+			.params(orderId, invoiceId, printerId, printerId, kind.dbValue(), content, reprintOf, lineCount, error,
 					Timestamp.from(now))
 			.query(Long.class)
 			.single();
@@ -80,6 +81,19 @@ public class PrintJobRepository {
 			.param(Timestamp.from(now))
 			.query(Long.class)
 			.list();
+	}
+
+	/**
+	 * Whether the printer has a ticket that is not finished: waiting, being printed, or unclear and not resolved
+	 * (change delete-printers, design D4).
+	 */
+	public boolean hasOpenJobs(long printerId) {
+		return jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM print_job WHERE printer_id = ?
+				    AND (status IN ('pending', 'printing') OR (status = 'unclear' AND resolution IS NULL)))""")
+			.param(printerId)
+			.query(Boolean.class)
+			.single();
 	}
 
 	/** Whether the printer has a job waiting or being printed. */

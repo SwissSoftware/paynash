@@ -96,14 +96,19 @@ public class EposClient {
 
 	public EposClient(@Value("${pos.printing.connect-timeout:3s}") Duration connectTimeout,
 			@Value("${pos.printing.epos-timeout:10s}") Duration eposTimeout) {
-		this.http = HttpClient.newBuilder()
+		this.http = httpClient(connectTimeout);
+		this.eposTimeout = eposTimeout;
+		this.connectTimeout = connectTimeout;
+	}
+
+	/** An HTTP client that Epson's web server answers; shared with the printer search (add-printer-discovery). */
+	static HttpClient httpClient(Duration connectTimeout) {
+		return HttpClient.newBuilder()
 			// The default HTTP_2 sends "Upgrade: h2c"; Epson's web server then closes the connection without answer.
 			.version(HttpClient.Version.HTTP_1_1)
 			.connectTimeout(connectTimeout)
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.build();
-		this.eposTimeout = eposTimeout;
-		this.connectTimeout = connectTimeout;
 	}
 
 	/**
@@ -194,6 +199,13 @@ public class EposClient {
 		return URI.create(base + "/cgi-bin/epos/service.cgi?devid="
 				+ URLEncoder.encode(printer.deviceId(), StandardCharsets.UTF_8) + "&timeout=" + eposTimeout.toMillis());
 	}
+
+	/** An ePOS-Print document without content: the printer answers but prints nothing (no feed, no cut). */
+	static final String EMPTY_DOCUMENT = """
+			<?xml version="1.0" encoding="utf-8"?>
+			<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>\
+			<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"></epos-print>\
+			</s:Body></s:Envelope>""";
 
 	/** The ePOS-Print document: text rows, large rows in double width and height, then feed and cut. */
 	static String envelope(Ticket ticket) {

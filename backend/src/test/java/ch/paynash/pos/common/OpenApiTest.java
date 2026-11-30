@@ -28,9 +28,10 @@ class OpenApiTest extends IntegrationTest {
 		assertThat(api.getPaths()).containsKeys("/orders", "/orders/{id}", "/admin/orders/{id}/lines/{lineId}/cancel",
 				"/admin/orders/{id}/void");
 		assertThat(api.getPaths()).containsKeys("/tables", "/admin/tables", "/admin/tables/{id}", "/admin/tables/delete", "/table-groups",
-				"/admin/table-groups", "/admin/table-groups/{id}", "/admin/table-groups/order");
+				"/admin/table-groups", "/admin/table-groups/{id}", "/admin/table-groups/order", "/admin/printers/discover");
 		assertThat(api.getPaths()).containsKeys("/admin/printers", "/admin/printers/{id}", "/admin/printers/{id}/test",
 				"/orders/{orderId}/tickets/{ticketId}/reprint");
+		assertThat(api.getPaths().get("/admin/printers/{id}").getDelete()).isNotNull();
 		assertThat(api.getPaths()).containsKey("/exports/orders.csv");
 		assertThat(api.getPaths()).containsKeys("/settings", "/admin/settings", "/admin/settings/features", "/admin/settings/terms", "/admin/settings/template");
 		assertThat(api.getPaths()).containsKeys("/customers", "/customers/{id}", "/customers/duplicates",

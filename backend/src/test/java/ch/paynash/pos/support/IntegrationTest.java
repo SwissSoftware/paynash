@@ -48,6 +48,12 @@ public abstract class IntegrationTest {
 			return new RecordingTicketPrinting(printJobs);
 		}
 
+		@Bean
+		@Primary
+		FakeDiscoveryTargets fakeDiscoveryTargets() {
+			return new FakeDiscoveryTargets();
+		}
+
 	}
 
 	@Autowired
@@ -70,6 +76,9 @@ public abstract class IntegrationTest {
 
 	@Autowired
 	protected SettingsService settingsService;
+
+	@Autowired
+	protected FakeDiscoveryTargets discoveryTargets;
 
 	@BeforeEach
 	void resetState() {
@@ -100,6 +109,7 @@ public abstract class IntegrationTest {
 		jdbc.sql("DELETE FROM staff").update();
 		clock.reset();
 		printing.reset();
+		discoveryTargets.reset();
 	}
 
 	protected long createStaff(String username, Role role, String pin) {
