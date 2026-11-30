@@ -93,6 +93,7 @@ public abstract class IntegrationTest {
 				    account_holder = NULL, vat_enabled = FALSE, vat_uid = NULL""").update();
 		settingsService.clearCache();
 		jdbc.sql("DELETE FROM dining_table").update();
+		jdbc.sql("DELETE FROM table_group").update();
 		jdbc.sql("DELETE FROM menu_item").update();
 		jdbc.sql("DELETE FROM category").update();
 		jdbc.sql("DELETE FROM session").update();

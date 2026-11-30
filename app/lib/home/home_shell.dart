@@ -20,6 +20,7 @@ import '../menu/menu_screen.dart';
 import '../orders/order_api.dart';
 import '../orders/order_history_screen.dart';
 import '../orders/order_screen.dart';
+import '../orders/table_group_prefs.dart';
 import '../report/report_api.dart';
 import '../report/report_screen.dart';
 import '../settings/settings_api.dart';
@@ -103,6 +104,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           menuApi: _menuApi,
           tablesApi: _tablesApi,
           tables: settings.has(Feature.tables),
+          groupPrefs: TableGroupPrefs(me.id),
           customerApi: customers ? _customerApi : null,
           invoiceApi: invoices ? _invoiceApi : null,
           sendTerm: terms.send,

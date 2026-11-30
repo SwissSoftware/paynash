@@ -805,10 +805,71 @@ class FakeBackend {
   final tables = <Map<String, dynamic>>[];
   int _nextTableId = 500;
 
-  int addTable(String number, {String? name, bool active = true}) {
+  int addTable(String number, {String? name, bool active = true, int? groupId}) {
     final id = _nextTableId++;
-    tables.add({'id': id, 'number': number, 'name': name, 'active': active});
+    tables.add({'id': id, 'number': number, 'name': name, 'active': active, 'groupId': groupId});
     return id;
+  }
+
+  /// Table groups in display order (change add-table-groups).
+  final tableGroups = <Map<String, dynamic>>[];
+  int _nextGroupId = 900;
+
+  int addTableGroup(String name) {
+    final id = _nextGroupId++;
+    tableGroups.add({'id': id, 'name': name, 'displayOrder': tableGroups.length});
+    return id;
+  }
+
+  http.Response? _tableGroupRoutes(http.Request r, Map<String, dynamic>? body) {
+    final path = r.url.path;
+    if (path == '/table-groups') {
+      return _json(200, [
+        for (final g in tableGroups) {'id': g['id'], 'name': g['name']},
+      ]);
+    }
+    if (path == '/admin/table-groups' && r.method == 'GET') return _json(200, tableGroups);
+    if (path == '/admin/table-groups/order' && r.method == 'PUT') {
+      final ids = (body!['ids'] as List).cast<int>();
+      final byId = {for (final g in tableGroups) g['id'] as int: g};
+      if (ids.length != byId.length || !ids.every(byId.containsKey)) {
+        return _problem(400, 'Validation failed', {'ids': 'Must list every entry exactly once'});
+      }
+      tableGroups
+        ..clear()
+        ..addAll([for (final id in ids) byId[id]!]);
+      for (final (i, g) in tableGroups.indexed) {
+        g['displayOrder'] = i;
+      }
+      return _json(200, tableGroups);
+    }
+    final match = RegExp(r'^/admin/table-groups(?:/(\d+))?$').firstMatch(path);
+    if (match == null) return null;
+    final id = match.group(1) == null ? null : int.parse(match.group(1)!);
+    if (id != null && !tableGroups.any((g) => g['id'] == id)) {
+      return _problem(404, 'Table group not found');
+    }
+    if (r.method == 'DELETE') {
+      tableGroups.removeWhere((g) => g['id'] == id);
+      for (final t in tables.where((t) => t['groupId'] == id)) {
+        t['groupId'] = null;
+      }
+      return http.Response('', 204);
+    }
+    final name = (body!['name'] as String? ?? '').trim();
+    if (name.isEmpty || name.length > 60) {
+      return _problem(400, 'Validation failed', {'name': 'Name must be 1 to 60 characters'});
+    }
+    if (tableGroups.any(
+        (g) => (g['name'] as String).toLowerCase() == name.toLowerCase() && g['id'] != id)) {
+      return _problem(400, 'Validation failed', {'name': 'A group with this name already exists'});
+    }
+    if (id == null) {
+      final newId = addTableGroup(name);
+      return _json(201, tableGroups.firstWhere((g) => g['id'] == newId));
+    }
+    final g = tableGroups.firstWhere((g) => g['id'] == id)..['name'] = name;
+    return _json(200, g);
   }
 
   /// Numeric numbers first in numeric order, then the rest, like the backend.
@@ -826,7 +887,7 @@ class FakeBackend {
     if (path == '/tables') {
       return _json(200, [
         for (final t in tables.where((t) => t['active'] == true).toList()..sort(_byNumber))
-          {'id': t['id'], 'number': t['number'], 'name': t['name']},
+          {'id': t['id'], 'number': t['number'], 'name': t['name'], 'groupId': t['groupId']},
       ]);
     }
     if (path == '/admin/tables' && r.method == 'GET') {
@@ -848,14 +909,19 @@ class FakeBackend {
     if (tables.any((t) => t['number'] == number && t['id'] != id)) {
       return _problem(400, 'Validation failed', {'number': 'This number is already in use'});
     }
+    final groupId = body['groupId'] as int?;
+    if (groupId != null && !tableGroups.any((g) => g['id'] == groupId)) {
+      return _problem(400, 'Validation failed', {'groupId': 'This group does not exist'});
+    }
     if (id == null) {
-      final newId = addTable(number, name: body['name'] as String?);
+      final newId = addTable(number, name: body['name'] as String?, groupId: groupId);
       return _json(201, tables.firstWhere((t) => t['id'] == newId));
     }
     final t = tables.firstWhere((t) => t['id'] == id)
       ..['number'] = number
       ..['name'] = body['name']
-      ..['active'] = body['active'];
+      ..['active'] = body['active']
+      ..['groupId'] = groupId;
     return _json(200, t);
   }
 
@@ -908,7 +974,7 @@ class FakeBackend {
     if (exportResponse != null) return exportResponse;
     final printerResponse = _printerRoutes(r, body);
     if (printerResponse != null) return printerResponse;
-    final tableResponse = _tableRoutes(r, body);
+    final tableResponse = _tableRoutes(r, body) ?? _tableGroupRoutes(r, body);
     if (tableResponse != null) return tableResponse;
     final menuResponse = _menuRoutes(r, body);
     if (menuResponse != null) return menuResponse;

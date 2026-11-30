@@ -13,6 +13,7 @@ import '../menu/menu_models.dart';
 import 'order_api.dart';
 import 'order_models.dart';
 import 'polling.dart';
+import 'table_group_prefs.dart';
 import 'text_dialog.dart';
 
 final _tableLabel = RegExp(r'^[A-Za-z0-9]{1,10}$');
@@ -32,6 +33,10 @@ const sendMaybeFailedMessage =
 /// counter sale. With [invoiceApi] set (invoices on) and a customer, the main
 /// button sends the order and issues its invoice in two steps, each with its
 /// own idempotency key (spec invoicing, "Confirm and invoice in one step").
+///
+/// With table groups, tabs filter the table chips by group; the screen opens on
+/// the waiter's favorite group from [groupPrefs] (change add-table-groups,
+/// design D5). A typed table is still matched against all tables.
 class OrderScreen extends StatefulWidget {
   const OrderScreen({
     super.key,
@@ -39,6 +44,7 @@ class OrderScreen extends StatefulWidget {
     required this.menuApi,
     required this.tablesApi,
     this.tables = true,
+    this.groupPrefs,
     this.customerApi,
     this.invoiceApi,
     this.sendTerm = 'Send',
@@ -50,6 +56,9 @@ class OrderScreen extends StatefulWidget {
 
   /// Whether orders belong to a table (feature `tables`).
   final bool tables;
+
+  /// The logged-in user's favorite table group on this device.
+  final TableGroupPrefs? groupPrefs;
   final CustomerApi? customerApi;
   final InvoiceApi? invoiceApi;
 
@@ -69,6 +78,14 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
   final _linesScroll = ScrollController();
   List<MenuCategoryData>? _menu;
   List<TableData> _tables = const [];
+  List<TableGroupData> _groups = const [];
+
+  /// The selected group tab; null is "All". Screen state only: sending does
+  /// not change it (design D5).
+  int? _selectedGroupId;
+  int? _favoriteGroupId;
+  bool _favoriteLoaded = false;
+  bool _tablesLoaded = false;
   String? _error;
   String? _tableError;
 
@@ -102,6 +119,49 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
   void initState() {
     super.initState();
     poll();
+    _loadFavorite();
+  }
+
+  /// A new screen (app start or login) opens on the stored favorite.
+  Future<void> _loadFavorite() async {
+    int? favorite;
+    try {
+      favorite = await widget.groupPrefs?.loadFavorite();
+    } on Exception {
+      favorite = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _favoriteGroupId = favorite;
+      _selectedGroupId = favorite;
+      _favoriteLoaded = true;
+      _dropHiddenGroup();
+    });
+  }
+
+  /// Groups with at least one active table, in admin order; only these get a tab.
+  List<TableGroupData> get _shownGroups => [
+    for (final g in _groups)
+      if (_tables.any((t) => t.groupId == g.id)) g,
+  ];
+
+  /// Falls back to "All" when the selected group is no longer shown. The
+  /// stored favorite stays, so it applies again if the group comes back.
+  void _dropHiddenGroup() {
+    if (!_favoriteLoaded || !_tablesLoaded) return;
+    final selected = _selectedGroupId;
+    if (selected != null && !_shownGroups.any((g) => g.id == selected)) _selectedGroupId = null;
+  }
+
+  void _selectGroup(int? groupId) => setState(() => _selectedGroupId = groupId);
+
+  /// Saves [groupId] as favorite and selects it, without touching the draft.
+  void _setFavorite(int groupId) {
+    setState(() {
+      _favoriteGroupId = groupId;
+      _selectedGroupId = groupId;
+    });
+    widget.groupPrefs?.saveFavorite(groupId);
   }
 
   @override
@@ -119,10 +179,16 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
       final menu = await widget.menuApi.load();
       // No table list while tables are off (spec business-features).
       final tables = widget.tables ? await widget.tablesApi.active() : const <TableData>[];
+      final groups = widget.tables
+          ? await widget.tablesApi.groups()
+          : const <TableGroupData>[];
       if (mounted) {
         setState(() {
           _menu = menu;
           _tables = tables;
+          _groups = groups;
+          _tablesLoaded = true;
+          _dropHiddenGroup();
           _offline = false;
           _error = null;
         });
@@ -333,13 +399,25 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
         imageUrl: widget.menuApi.imageUrl,
         onItemTap: _sending ? null : _addItem,
       );
+      final groups = _shownGroups;
+      final selectedGroup = groups.any((g) => g.id == _selectedGroupId) ? _selectedGroupId : null;
       Widget panel({double? maxLinesHeight}) => _DraftPanel(
         compact: !wide,
         maxLinesHeight: maxLinesHeight,
         linesScroll: _linesScroll,
         showTable: widget.tables,
         table: _table,
-        tables: _tables,
+        tables: selectedGroup == null
+            ? _tables
+            : [
+                for (final t in _tables)
+                  if (t.groupId == selectedGroup) t,
+              ],
+        groups: groups,
+        selectedGroupId: selectedGroup,
+        favoriteGroupId: _favoriteGroupId,
+        onSelectGroup: _selectGroup,
+        onFavoriteGroup: _setFavorite,
         onPickTable: _pickTable,
         // A different table is a different order, like a changed line.
         onTableChanged: () => _edit(() {}),
@@ -404,6 +482,11 @@ class _DraftPanel extends StatelessWidget {
     required this.linesScroll,
     required this.table,
     required this.tables,
+    required this.groups,
+    required this.selectedGroupId,
+    required this.favoriteGroupId,
+    required this.onSelectGroup,
+    required this.onFavoriteGroup,
     required this.onPickTable,
     required this.onTableChanged,
     required this.tableError,
@@ -438,15 +521,23 @@ class _DraftPanel extends StatelessWidget {
   /// invoices, otherwise "send and invoice".
   final VoidCallback? onSecondary;
 
-  /// Phone layout: the panel only takes the height it needs, and the table
-  /// field and the table chips share one row.
+  /// Phone layout: the panel only takes the height it needs, the group tabs
+  /// get their own row, and the table field and the table chips share one row.
   final bool compact;
 
   /// Phone layout: the lines list scrolls beyond this height.
   final double? maxLinesHeight;
   final ScrollController linesScroll;
   final TextEditingController table;
+  /// The tables of the selected group, or all active tables.
   final List<TableData> tables;
+
+  /// The groups that get a tab; empty means no tabs.
+  final List<TableGroupData> groups;
+  final int? selectedGroupId;
+  final int? favoriteGroupId;
+  final void Function(int? groupId) onSelectGroup;
+  final void Function(int groupId) onFavoriteGroup;
   final void Function(TableData table) onPickTable;
   final VoidCallback onTableChanged;
   final String? tableError;
@@ -464,19 +555,23 @@ class _DraftPanel extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final total = lines.fold(0, (sum, l) => sum + l.totalRappen);
     final count = lines.fold(0, (sum, l) => sum + l.qty);
-    final tableField = TextField(
-      key: const Key('table-input'),
-      controller: table,
-      enabled: !sending,
-      onChanged: (_) => onTableChanged(),
-      decoration: InputDecoration(
-        labelText: 'Table',
-        errorText: tableError,
-        prefixIcon: compact ? null : const Icon(Icons.table_restaurant),
-        border: const OutlineInputBorder(),
+    // Narrow on all sizes, sized for 10 characters (design D6).
+    final tableField = SizedBox(
+      width: 110,
+      child: TextField(
+        key: const Key('table-input'),
+        controller: table,
+        enabled: !sending,
+        onChanged: (_) => onTableChanged(),
+        decoration: InputDecoration(
+          labelText: 'Table',
+          errorText: tableError,
+          errorMaxLines: 3,
+          border: const OutlineInputBorder(),
+        ),
+        textCapitalization: TextCapitalization.characters,
+        inputFormatters: [LengthLimitingTextInputFormatter(10)],
       ),
-      textCapitalization: TextCapitalization.characters,
-      inputFormatters: [LengthLimitingTextInputFormatter(10)],
     );
     final picker = !showTable || tables.isEmpty
         ? null
@@ -485,6 +580,15 @@ class _DraftPanel extends StatelessWidget {
             selected: table,
             singleRow: compact,
             onPick: sending ? null : onPickTable,
+          );
+    final tabs = !showTable || groups.isEmpty
+        ? null
+        : _GroupTabs(
+            groups: groups,
+            selectedId: selectedGroupId,
+            favoriteId: favoriteGroupId,
+            onSelect: onSelectGroup,
+            onFavorite: onFavoriteGroup,
           );
     final tiles = [
       for (final (i, line) in lines.indexed)
@@ -507,22 +611,44 @@ class _DraftPanel extends StatelessWidget {
           Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: customer),
         if (!showTable)
           const SizedBox.shrink()
-        else if (compact && picker != null)
+        else if (compact) ...[
+          // Phone: [tabs] [star], then [field] [chips].
+          if (tabs != null) Padding(padding: const EdgeInsets.only(left: 16, top: 8), child: tabs),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 0, 4),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 110, child: tableField),
-                const SizedBox(width: 8),
-                Expanded(child: picker),
+                tableField,
+                if (picker != null) ...[const SizedBox(width: 8), Expanded(child: picker)],
               ],
             ),
-          )
-        else ...[
+          ),
+        ] else if (tabs != null) ...[
+          // Tablet: [field] [tabs] [star], then the chips of the selected group.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 0, 4),
+            child: Row(
+              children: [
+                tableField,
+                const SizedBox(width: 8),
+                Expanded(child: tabs),
+              ],
+            ),
+          ),
           ?picker,
-          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: tableField),
-        ],
+        ] else
+          // Tablet without tabs: [field] [chips].
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 0, 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                tableField,
+                if (picker != null) Expanded(child: picker),
+              ],
+            ),
+          ),
         if (!compact)
           Expanded(
             child: lines.isEmpty
@@ -656,6 +782,71 @@ class _TablePicker extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// "All" plus a tab per group, and the star that marks the selected group as
+/// the waiter's favorite. A long press on a tab makes it the favorite as well.
+class _GroupTabs extends StatelessWidget {
+  const _GroupTabs({
+    required this.groups,
+    required this.selectedId,
+    required this.favoriteId,
+    required this.onSelect,
+    required this.onFavorite,
+  });
+
+  final List<TableGroupData> groups;
+
+  /// Null is "All".
+  final int? selectedId;
+  final int? favoriteId;
+  final void Function(int? groupId) onSelect;
+  final void Function(int groupId) onFavorite;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = selectedId;
+    final isFavorite = selected != null && selected == favoriteId;
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const Key('table-group-all'),
+                  label: const Text('All'),
+                  selected: selected == null,
+                  showCheckmark: false,
+                  onSelected: (_) => onSelect(null),
+                ),
+                for (final g in groups)
+                  GestureDetector(
+                    onLongPress: () => onFavorite(g.id),
+                    child: ChoiceChip(
+                      key: Key('table-group-${g.id}'),
+                      label: Text(g.name),
+                      avatar: g.id == favoriteId ? const Icon(Icons.star, size: 18) : null,
+                      selected: selected == g.id,
+                      showCheckmark: false,
+                      onSelected: (_) => onSelect(g.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          key: const Key('table-group-favorite'),
+          tooltip: isFavorite ? 'Favorite group' : 'Make this group my favorite',
+          icon: Icon(isFavorite ? Icons.star : Icons.star_border),
+          onPressed: selected == null || isFavorite ? null : () => onFavorite(selected),
+        ),
+      ],
     );
   }
 }

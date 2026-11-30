@@ -38,6 +38,21 @@ Future<void> addTable(WidgetTester tester, String number, [String? name]) async 
   await saveTable(tester, number: number, name: name);
 }
 
+Future<void> addGroup(WidgetTester tester, String name) async {
+  await tester.tap(find.byKey(const Key('group-add')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('group-name')), name);
+  await tester.tap(find.byKey(const Key('group-save')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> chooseGroup(WidgetTester tester, String label) async {
+  await tester.tap(find.byKey(const Key('table-group')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 Finder chip(String number) => find.byKey(Key('table-chip-$number'));
 
 bool chipSelected(WidgetTester tester, String number) =>
@@ -115,6 +130,102 @@ void main() {
 
       expect(app.backend.tables, isEmpty);
       expect(find.byKey(const Key('table-8')), findsNothing);
+    });
+
+    testWidgets('creates, renames, and reorders groups', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      await openTables(tester);
+
+      await addGroup(tester, 'Row 1');
+      await addGroup(tester, 'Terrace');
+      expect(app.backend.tableGroups.map((g) => g['name']), ['Row 1', 'Terrace']);
+      expect(find.text('Terrace'), findsOneWidget);
+
+      final terrace = app.backend.tableGroups.last['id'] as int;
+      await tester.tap(find.byKey(Key('group-up-$terrace')));
+      await tester.pumpAndSettle();
+      expect(app.backend.tableGroups.map((g) => g['name']), ['Terrace', 'Row 1']);
+      expect(tester.getTopLeft(find.text('Terrace')).dy,
+          lessThan(tester.getTopLeft(find.text('Row 1')).dy));
+
+      await tester.tap(find.byKey(Key('group-$terrace')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('group-name')), 'Garden');
+      await tester.tap(find.byKey(const Key('group-save')));
+      await tester.pumpAndSettle();
+      expect(app.backend.tableGroups.first['name'], 'Garden');
+      expect(find.text('Garden'), findsOneWidget);
+    });
+
+    testWidgets('a duplicate group name shows the field error', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      app.backend.addTableGroup('Terrace');
+      await openTables(tester);
+
+      await addGroup(tester, 'terrace');
+
+      expect(find.text('A group with this name already exists'), findsOneWidget);
+      expect(app.backend.tableGroups, hasLength(1));
+    });
+
+    testWidgets('assigns a table to a group and shows it in the list', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final row1 = app.backend.addTableGroup('Row 1');
+      app.backend.addTable('12');
+      await openTables(tester);
+
+      await tester.tap(find.byKey(const Key('table-12')));
+      await tester.pumpAndSettle();
+      await chooseGroup(tester, 'Row 1');
+      await saveTable(tester);
+
+      expect(app.backend.tables.single['groupId'], row1);
+      expect(find.byKey(const Key('table-subtitle-12')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('table-subtitle-12'))).data, 'Row 1');
+
+      await tester.tap(find.byKey(const Key('table-12')));
+      await tester.pumpAndSettle();
+      await chooseGroup(tester, 'No group');
+      await saveTable(tester);
+      expect(app.backend.tables.single['groupId'], isNull);
+      expect(find.byKey(const Key('table-subtitle-12')), findsNothing);
+    });
+
+    testWidgets('creates a table in a group', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final terrace = app.backend.addTableGroup('Terrace');
+      await openTables(tester);
+
+      await tester.tap(find.byKey(const Key('table-add')));
+      await tester.pumpAndSettle();
+      await chooseGroup(tester, 'Terrace');
+      await saveTable(tester, number: 'T1');
+
+      expect(app.backend.tables.single['groupId'], terrace);
+    });
+
+    testWidgets('deleting a group after confirming keeps its table without group', (tester) async {
+      final (app, _) = await start(tester, admin: true);
+      final terrace = app.backend.addTableGroup('Terrace');
+      app.backend.addTable('T1', groupId: terrace);
+      await openTables(tester);
+      expect(tester.widget<Text>(find.byKey(const Key('table-subtitle-T1'))).data, 'Terrace');
+
+      await tester.tap(find.byKey(Key('group-delete-$terrace')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(app.backend.tableGroups, hasLength(1));
+
+      await tester.tap(find.byKey(Key('group-delete-$terrace')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('group-delete-confirm')));
+      await tester.pumpAndSettle();
+
+      expect(app.backend.tableGroups, isEmpty);
+      expect(app.backend.tables.single['groupId'], isNull);
+      expect(find.byKey(const Key('table-T1')), findsOneWidget);
+      expect(find.byKey(const Key('table-subtitle-T1')), findsNothing);
     });
 
     testWidgets('waiters do not see the tables section', (tester) async {

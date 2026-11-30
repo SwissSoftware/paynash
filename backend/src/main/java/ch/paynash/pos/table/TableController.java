@@ -22,13 +22,24 @@ public class TableController {
 		this.service = service;
 	}
 
-	public record TableView(long id, String number, String name) {
+	/** {@code groupId} is null for ungrouped tables. */
+	public record TableView(long id, String number, String name, Long groupId) {
+	}
+
+	public record TableGroupView(long id, String name) {
 	}
 
 	@GetMapping("/tables")
 	@Operation(summary = "Active tables, sorted by number (\"2\" before \"10\")")
 	public List<TableView> list() {
-		return service.active().stream().map(t -> new TableView(t.id(), t.number(), t.name())).toList();
+		return service.active().stream().map(t -> new TableView(t.id(), t.number(), t.name(), t.groupId())).toList();
+	}
+
+	/** The app shows a tab for each group that has active tables (change add-table-groups, design D3). */
+	@GetMapping("/table-groups")
+	@Operation(summary = "Table groups in the order set by the admin")
+	public List<TableGroupView> groups() {
+		return service.groups().stream().map(g -> new TableGroupView(g.id(), g.name())).toList();
 	}
 
 }

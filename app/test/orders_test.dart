@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paynash_pos/orders/order_screen.dart';
 import 'package:paynash_pos/orders/polling.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_harness.dart';
+import 'support/fake_backend.dart';
 
 class _Menu {
   late int drinks, cola, beer, pizza;
@@ -15,12 +17,14 @@ Future<(AppHarness, _Menu)> start(
   WidgetTester tester, {
   Size size = const Size(1280, 900),
   bool admin = false,
+  void Function(FakeBackend backend)? setup,
 }) async {
   final app = AppHarness(tester);
   final menu = _Menu();
   final b = app.backend;
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
+  setup?.call(b);
   menu.drinks = b.addCategory('Drinks');
   menu.cola = b.addItem(menu.drinks, 'Cola', '4.50');
   menu.beer = b.addItem(menu.drinks, 'Beer', '6.00');
@@ -54,6 +58,68 @@ Future<void> openHistory(WidgetTester tester) async {
 Future<void> enterReason(WidgetTester tester, String reason) async {
   await tester.enterText(find.byKey(const Key('dialog-text')), reason);
   await tester.tap(find.byKey(const Key('dialog-submit')));
+  await tester.pumpAndSettle();
+}
+
+/// Table groups for the order screen: "Row 1" (1, 2), "Row 2" (3, 4),
+/// "Row 3" (31), "Terrace" (only the inactive T5), and the ungrouped T9.
+class _Rows {
+  late int row1, row2, row3, terrace;
+
+  void addTo(FakeBackend b) {
+    row1 = b.addTableGroup('Row 1');
+    row2 = b.addTableGroup('Row 2');
+    row3 = b.addTableGroup('Row 3');
+    terrace = b.addTableGroup('Terrace');
+    b
+      ..addTable('1', groupId: row1)
+      ..addTable('2', groupId: row1)
+      ..addTable('3', groupId: row2)
+      ..addTable('4', groupId: row2)
+      ..addTable('31', groupId: row3)
+      ..addTable('T5', groupId: terrace, active: false)
+      ..addTable('T9');
+  }
+}
+
+/// The user id of [username], for the favorite stored on the device.
+int userId(AppHarness app, String username) =>
+    app.backend.staff.firstWhere((s) => s.username == username).id;
+
+/// Anna's stored favorite; Anna is always the first staff member added.
+String annaFavoriteKey(FakeBackend b) =>
+    'favoriteTableGroup.${b.staff.firstWhere((s) => s.username == 'anna').id}';
+
+Finder groupTab(int? id) => find.byKey(Key(id == null ? 'table-group-all' : 'table-group-$id'));
+
+bool tabSelected(WidgetTester tester, int? id) =>
+    tester.widget<ChoiceChip>(groupTab(id)).selected;
+
+Finder tableChip(String number) => find.byKey(Key('table-chip-$number'));
+
+List<String> shownChips(WidgetTester tester) => [
+  for (final e in find
+      .byWidgetPredicate((w) => w is ChoiceChip && '${w.key}'.contains('table-chip-'))
+      .evaluate())
+    '${e.widget.key}'.replaceAll(RegExp(r"^\[<'table-chip-|'>\]$"), ''),
+];
+
+Future<int?> storedFavorite(AppHarness app, String username) async =>
+    (await SharedPreferences.getInstance()).getInt('favoriteTableGroup.${userId(app, username)}');
+
+/// Tabs scroll horizontally, so the tab is scrolled into view first.
+Future<void> selectTab(WidgetTester tester, int? id) async {
+  await tester.ensureVisible(groupTab(id));
+  await tester.pumpAndSettle();
+  await tester.tap(groupTab(id));
+  await tester.pumpAndSettle();
+}
+
+/// Marks the group as favorite with a long press on its tab.
+Future<void> favoriteTab(WidgetTester tester, int id) async {
+  await tester.ensureVisible(groupTab(id));
+  await tester.pumpAndSettle();
+  await tester.longPress(groupTab(id));
   await tester.pumpAndSettle();
 }
 
@@ -357,6 +423,230 @@ void main() {
         greaterThan(tester.getSize(find.byKey(const Key('order-panel'))).height),
       );
     });
+  });
+
+  group('table groups', () {
+    testWidgets('selecting a group shows only its tables', (tester) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+
+      expect(tabSelected(tester, null), isTrue);
+      await selectTab(tester, rows.row2);
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+    });
+
+    testWidgets('"All" shows every active table, ungrouped ones included', (tester) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row1);
+      await selectTab(tester, null);
+
+      expect(shownChips(tester), ['1', '2', '3', '4', '31', 'T9']);
+    });
+
+    testWidgets('groups get tabs in admin order, a group without active tables none', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+
+      expect(groupTab(rows.terrace), findsNothing);
+      final xs = [
+        for (final id in [null, rows.row1, rows.row2, rows.row3])
+          tester.getTopLeft(groupTab(id)).dx,
+      ];
+      expect(xs, orderedEquals([...xs]..sort()));
+    });
+
+    testWidgets('without groups the screen shows all tables without tabs', (tester) async {
+      await start(
+        tester,
+        setup: (b) => b
+          ..addTable('1')
+          ..addTable('2'),
+      );
+
+      expect(groupTab(null), findsNothing);
+      expect(find.byKey(const Key('table-group-favorite')), findsNothing);
+      expect(shownChips(tester), ['1', '2']);
+    });
+
+    testWidgets('the selected group stays after sending', (tester) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row1);
+      await selectTab(tester, rows.row2);
+
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await send(tester);
+
+      expect(app.backend.orders.single['tableLabel'], '3');
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+    });
+
+    testWidgets('opens on the stored favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(
+        tester,
+        setup: (b) {
+          rows.addTo(b);
+          SharedPreferences.setMockInitialValues({annaFavoriteKey(b): rows.row2});
+        },
+      );
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+      final star = tester.widget<IconButton>(find.byKey(const Key('table-group-favorite')));
+      expect((star.icon as Icon).icon, Icons.star);
+      expect(await storedFavorite(app, 'anna'), rows.row2);
+    });
+
+    testWidgets('the star sets the favorite, which applies on the next app start', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row3);
+      await tester.tap(find.byKey(const Key('table-group-favorite')));
+      await tester.pumpAndSettle();
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+
+      // App restart: the stored session logs Anna in again on a new screen.
+      await app.start();
+
+      expect(tabSelected(tester, rows.row3), isTrue);
+      expect(shownChips(tester), ['31']);
+    });
+
+    testWidgets('changing the favorite keeps the order being built', (tester) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row2);
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.pizza);
+
+      await favoriteTab(tester, rows.row3);
+
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+      expect(tabSelected(tester, rows.row3), isTrue);
+      expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
+      expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text,
+        '3',
+      );
+      await send(tester);
+      expect(app.backend.orders.single['tableLabel'], '3');
+      expect(app.backend.orders.single['lines'], hasLength(2));
+    });
+
+    testWidgets('selecting a tab keeps the favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row2);
+
+      await selectTab(tester, rows.row1);
+      await selectTab(tester, null);
+
+      expect(await storedFavorite(app, 'anna'), rows.row2);
+    });
+
+    testWidgets('each user opens on their own favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(
+        tester,
+        setup: (b) {
+          rows.addTo(b);
+          b.addStaff('ben', 'waiter', '2222', displayName: 'Ben');
+        },
+      );
+      await favoriteTab(tester, rows.row2);
+      await app.logout();
+
+      await app.login('ben', '2222');
+      expect(tabSelected(tester, null), isTrue);
+      await favoriteTab(tester, rows.row1);
+      await app.logout();
+
+      await app.login('anna', '4711');
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(await storedFavorite(app, 'ben'), rows.row1);
+    });
+
+    testWidgets('opens on "All" when the favorite was deleted or has no active tables', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row3);
+
+      // The only table of "Row 3" is deactivated: back to "All" on the next poll.
+      app.backend.tables.firstWhere((t) => t['number'] == '31')['active'] = false;
+      await tester.pump(Polling.pollInterval);
+      await tester.pumpAndSettle();
+      expect(groupTab(rows.row3), findsNothing);
+      expect(tabSelected(tester, null), isTrue);
+
+      // The favorite is kept, but the next start opens on "All".
+      await app.start();
+      expect(tabSelected(tester, null), isTrue);
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+
+      // A deleted favorite group also opens on "All".
+      await selectTab(tester, rows.row1);
+      await tester.tap(find.byKey(const Key('table-group-favorite')));
+      await tester.pumpAndSettle();
+      app.backend.tableGroups.removeWhere((g) => g['id'] == rows.row1);
+      for (final t in app.backend.tables.where((t) => t['groupId'] == rows.row1)) {
+        t['groupId'] = null;
+      }
+      await app.start();
+      expect(groupTab(rows.row1), findsNothing);
+      expect(tabSelected(tester, null), isTrue);
+    });
+
+    for (final (name, size) in [
+      ('phone', const Size(400, 800)),
+      ('tablet', const Size(1280, 900)),
+    ]) {
+      testWidgets('on a $name the table field is narrow and a typed table of another group is sent', (
+        tester,
+      ) async {
+        final rows = _Rows();
+        final (app, menu) = await start(tester, size: size, setup: rows.addTo);
+        await selectTab(tester, rows.row1);
+
+        expect(tester.getSize(find.byKey(const Key('table-input'))).width, 110);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('table-input')),
+            matching: find.byIcon(Icons.table_restaurant),
+          ),
+          findsNothing,
+        );
+        // Field and tabs share a row on tablets; on phones the tabs sit above.
+        final field = tester.getCenter(find.byKey(const Key('table-input'))).dy;
+        final tabs = tester.getCenter(groupTab(rows.row1)).dy;
+        if (name == 'tablet') {
+          expect((field - tabs).abs(), lessThan(20));
+        } else {
+          expect(tabs, lessThan(field));
+        }
+
+        await enterTable(tester, '31');
+        await tapTile(tester, menu.cola);
+        await send(tester);
+
+        expect(app.backend.orders.single['tableLabel'], '31');
+        expect(tabSelected(tester, rows.row1), isTrue);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('phone navigation', () {
