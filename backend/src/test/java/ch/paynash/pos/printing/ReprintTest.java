@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import ch.paynash.pos.common.IdempotencyFilter;
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.support.FakeEposPrinter;
 
 /** Spec ticket-printing, "Reprint" and "Print status, retry, and failure visibility". */
@@ -25,15 +24,15 @@ class ReprintTest extends PrintingTestSupport {
 	@BeforeEach
 	void setUp() throws Exception {
 		waiter = waiterToken();
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 		kitchen = fakePrinter();
-		printer("Kitchen", kitchen.address(), ItemType.FOOD);
+		printer("Kitchen", kitchen.address(), Station.KITCHEN);
 	}
 
 	@Test
 	void reprintAfterPaperChangePrintsTheSameTicketMarkedReprint() throws Exception {
 		long id = unclearKitchenOrder();
-		long original = job(id, ItemType.FOOD).id();
+		long original = job(id, Station.KITCHEN).id();
 
 		reprint(id, original).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.kind").value("reprint"))
@@ -57,7 +56,7 @@ class ReprintTest extends PrintingTestSupport {
 		long id = sendOrder(waiter, "12", line(pizza, 1));
 		worker.deliverDue();
 
-		reprint(id, job(id, ItemType.FOOD).id()).andExpect(status().isCreated());
+		reprint(id, job(id, Station.KITCHEN).id()).andExpect(status().isCreated());
 		worker.deliverDue();
 
 		assertThat(kitchen.requests).hasSize(2);
@@ -66,7 +65,7 @@ class ReprintTest extends PrintingTestSupport {
 	@Test
 	void reprintOfAReprintIsMarkedOnce() throws Exception {
 		long id = unclearKitchenOrder();
-		reprint(id, job(id, ItemType.FOOD).id());
+		reprint(id, job(id, Station.KITCHEN).id());
 		worker.deliverDue();
 		long reprinted = jobs(id).getLast().id();
 
@@ -79,7 +78,7 @@ class ReprintTest extends PrintingTestSupport {
 	void reprintGoesToTheOriginalPrinterAndFailsWhileItIsInactive() throws Exception {
 		jdbc.sql("UPDATE printer SET active = false WHERE name = 'Kitchen'").update();
 		long id = sendOrder(waiter, "12", line(pizza, 1));
-		PrintJob failed = job(id, ItemType.FOOD);
+		PrintJob failed = job(id, Station.KITCHEN);
 		assertThat(failed.lastError()).isEqualTo("no active printer");
 
 		reprint(id, failed.id()).andExpect(status().isCreated())
@@ -101,7 +100,7 @@ class ReprintTest extends PrintingTestSupport {
 		jdbc.sql("DELETE FROM printer_category").update();
 		assign(passId, "Pizzas");
 
-		reprint(id, job(id, ItemType.FOOD).id()).andExpect(status().isCreated());
+		reprint(id, job(id, Station.KITCHEN).id()).andExpect(status().isCreated());
 		worker.deliverDue();
 
 		assertThat(kitchen.requests).hasSize(2);
@@ -112,7 +111,7 @@ class ReprintTest extends PrintingTestSupport {
 	void pendingTicketCannotBeReprinted() throws Exception {
 		long id = sendOrder(waiter, "12", line(pizza, 1));
 
-		reprint(id, job(id, ItemType.FOOD).id()).andExpect(status().isConflict());
+		reprint(id, job(id, Station.KITCHEN).id()).andExpect(status().isConflict());
 	}
 
 	@Test
@@ -120,13 +119,13 @@ class ReprintTest extends PrintingTestSupport {
 		long id = unclearKitchenOrder();
 		long other = sendOrder(waiter, "13", line(pizza, 1));
 
-		reprint(other, job(id, ItemType.FOOD).id()).andExpect(status().isNotFound());
+		reprint(other, job(id, Station.KITCHEN).id()).andExpect(status().isNotFound());
 	}
 
 	@Test
 	void retriedReprintRequestPrintsOnce() throws Exception {
 		long id = unclearKitchenOrder();
-		long original = job(id, ItemType.FOOD).id();
+		long original = job(id, Station.KITCHEN).id();
 
 		for (int i = 0; i < 2; i++) {
 			as(waiter, post("/orders/" + id + "/tickets/" + original + "/reprint").header(IdempotencyFilter.HEADER,
@@ -146,7 +145,7 @@ class ReprintTest extends PrintingTestSupport {
 		kitchen.answer(FakeEposPrinter.response(false, "EPTR_CUTTER"));
 		long id = sendOrder(waiter, "12", line(pizza, 1));
 		worker.deliverDue();
-		assertThat(job(id, ItemType.FOOD).status()).isEqualTo(PrintJob.Status.UNCLEAR);
+		assertThat(job(id, Station.KITCHEN).status()).isEqualTo(PrintJob.Status.UNCLEAR);
 		return id;
 	}
 

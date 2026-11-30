@@ -17,8 +17,8 @@ Future<(AppHarness, Map<String, dynamic>, Map<String, dynamic>)> start(
   final b = app.backend;
   final anna = b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('station-bar', 'station', '5555', displayName: 'Station Bar');
-  final beer = b.addItem(b.addCategory('Drinks'), 'Beer', 'drink', '6.00');
-  final pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', 'food', '18.00');
+  final beer = b.addItem(b.addCategory('Drinks'), 'Beer', '6.00');
+  final pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', '18.00');
   final bar = b.addStationPrinter(
     'Bar',
     status: status,
@@ -47,7 +47,7 @@ void main() {
       final b = app.backend;
       final anna = b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
       b.addStaff('station-bar', 'station', '5555', displayName: 'Station Bar');
-      final beer = b.addItem(b.addCategory('Drinks'), 'Beer', 'drink', '6.00');
+      final beer = b.addItem(b.addCategory('Drinks'), 'Beer', '6.00');
       final bar = b.addStationPrinter('Bar', lastPrintedLabel: 'BAR 0141');
       final order = b.addSentOrder('12', anna, [(beer, 2)]);
       final ticket = b.addStationTicket(bar, order, label: 'BAR 0142', lines: 2);

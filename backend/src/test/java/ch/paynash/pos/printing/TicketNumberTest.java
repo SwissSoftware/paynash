@@ -14,7 +14,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 /** Running ticket numbers per printer (spec ticket-printing, "Running ticket number per printer"). */
 class TicketNumberTest extends PrintingTestSupport {
@@ -28,10 +27,10 @@ class TicketNumberTest extends PrintingTestSupport {
 	@BeforeEach
 	void setUp() throws Exception {
 		waiter = waiterToken();
-		printer("Bar", OFFLINE, ItemType.DRINK);
-		printer("Kitchen", OFFLINE, ItemType.FOOD);
-		cola = item("Drinks", "Cola", ItemType.DRINK);
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		printer("Bar", OFFLINE, Station.BAR);
+		printer("Kitchen", OFFLINE, Station.KITCHEN);
+		cola = item("Drinks", "Cola", Station.BAR);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 	}
 
 	@Test
@@ -40,18 +39,18 @@ class TicketNumberTest extends PrintingTestSupport {
 		long second = sendOrder(waiter, "2", line(cola, 1));
 		long third = sendOrder(waiter, "3", line(cola, 1));
 
-		assertThat(List.of(first, second, third)).extracting(o -> job(o, ItemType.DRINK).ticketNo())
+		assertThat(List.of(first, second, third)).extracting(o -> job(o, Station.BAR).ticketNo())
 			.containsExactly(1, 2, 3);
-		assertThat(job(third, ItemType.DRINK).content()).startsWith("# BAR 0003\n");
+		assertThat(job(third, Station.BAR).content()).startsWith("# BAR 0003\n");
 		long food = sendOrder(waiter, "4", line(pizza, 1));
-		assertThat(job(food, ItemType.FOOD).ticketNo()).isEqualTo(1);
+		assertThat(job(food, Station.KITCHEN).ticketNo()).isEqualTo(1);
 	}
 
 	@Test
 	void ticketWithoutPrinterHasNoNumberAndItsReprintGetsTheNextOne() throws Exception {
 		jdbc.sql("UPDATE printer SET active = false WHERE name = 'Kitchen'").update();
 		long id = sendOrder(waiter, "1", line(pizza, 1));
-		PrintJob failed = job(id, ItemType.FOOD);
+		PrintJob failed = job(id, Station.KITCHEN);
 		assertThat(failed.ticketNo()).isNull();
 		jdbc.sql("UPDATE printer SET active = true WHERE name = 'Kitchen'").update();
 
@@ -76,7 +75,7 @@ class TicketNumberTest extends PrintingTestSupport {
 		}
 
 		List<PrintJob> barJobs = ids.stream()
-			.map(o -> job(o, ItemType.DRINK))
+			.map(o -> job(o, Station.BAR))
 			.sorted(Comparator.comparingLong(PrintJob::id))
 			.toList();
 		assertThat(barJobs).extracting(PrintJob::ticketNo)

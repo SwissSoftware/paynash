@@ -23,7 +23,6 @@ import org.springframework.web.filter.ShallowEtagHeaderFilter;
 
 import ch.paynash.pos.auth.AuthenticatedStaff;
 import ch.paynash.pos.common.Money;
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.printing.TicketView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -71,7 +70,7 @@ public class OrderController {
 	}
 
 	/** {@code cancelledBy} and {@code cancelledAtStation} name who cancelled the line and where, if it is cancelled. */
-	public record LineView(long id, long menuItemId, String name, ItemType type, String category, String unitPrice,
+	public record LineView(long id, long menuItemId, String name, String category, String unitPrice,
 			int qty, String note, LineStatus status, String lineTotal, String cancelReason, String cancelledBy,
 			String cancelledAtStation) {
 	}
@@ -85,7 +84,7 @@ public class OrderController {
 			Order o = d.order();
 			List<LineView> lines = d.lines()
 				.stream()
-				.map(l -> new LineView(l.id(), l.menuItemId(), l.name(), l.type(), l.category(),
+				.map(l -> new LineView(l.id(), l.menuItemId(), l.name(), l.category(),
 						Money.format(l.unitPriceRappen()), l.qty(), l.note(), l.status(), Money.format(l.totalRappen()),
 						l.cancelReason(), l.cancelledByName(), l.cancelledAtStationName()))
 				.toList();
@@ -128,8 +127,8 @@ public class OrderController {
 			description = "Saves the order as sent and creates the print jobs in the same transaction. tableLabel (1 "
 					+ "to 10 letters or digits, stored upper-case) is required while tables are on and not allowed "
 					+ "otherwise. customerId is required while customers are on and tables off, optional while both "
-					+ "are on, and not allowed while customers are off. Items of all types may be mixed. Name, "
-					+ "type, category, price, and VAT rate are copied from the menu items. 409 with "
+					+ "are on, and not allowed while customers are off. Food, drinks, and services may be mixed. "
+					+ "Name, category, price, and VAT rate are copied from the menu items. 409 with "
 					+ "inactiveMenuItemIds or inactiveCustomerId if items or the customer were deactivated; nothing "
 					+ "is saved then.")
 	public OrderView send(@Valid @RequestBody SendRequest r, @AuthenticationPrincipal AuthenticatedStaff current) {

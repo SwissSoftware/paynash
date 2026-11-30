@@ -22,10 +22,10 @@ abstract class MenuTestSupport extends IntegrationTest {
 		return ((Number) JsonPath.read(body, "$.id")).longValue();
 	}
 
-	protected long createItem(long categoryId, String name, String type, String price) throws Exception {
+	protected long createItem(long categoryId, String name, String price) throws Exception {
 		String body = mvc.perform(post("/admin/items").header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json("categoryId", categoryId, "name", name, "type", type, "price", price)))
+			.content(json("categoryId", categoryId, "name", name, "price", price)))
 			.andExpect(status().isCreated())
 			.andReturn()
 			.getResponse()

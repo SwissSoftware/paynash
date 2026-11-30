@@ -1,7 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 
 import '../api/api_client.dart';
-import '../menu/menu_models.dart';
 
 class AdminCategory {
   AdminCategory({required this.id, required this.name});
@@ -18,7 +17,6 @@ class AdminItem {
     required this.id,
     required this.categoryId,
     required this.name,
-    required this.type,
     required this.price,
     required this.active,
     this.description,
@@ -31,7 +29,6 @@ class AdminItem {
         id: json['id'] as int,
         categoryId: json['categoryId'] as int,
         name: json['name'] as String,
-        type: ItemType.values.byName(json['type'] as String),
         price: json['price'] as String,
         active: json['active'] as bool,
         description: json['description'] as String?,
@@ -43,13 +40,12 @@ class AdminItem {
   final int id;
   final int categoryId;
   final String name;
-  final ItemType type;
   final String price;
   final bool active;
   final String? description;
   final String? imageUrl;
 
-  /// Services only, in minutes.
+  /// Optional for any item, in minutes.
   final int? durationMin;
 
   /// Percentage such as "8.1"; only shown while VAT is turned on.
@@ -63,7 +59,6 @@ class ItemInput {
   ItemInput({
     required this.categoryId,
     required this.name,
-    required this.type,
     required this.price,
     required this.description,
     required this.active,
@@ -73,7 +68,6 @@ class ItemInput {
 
   final int categoryId;
   final String name;
-  final ItemType? type;
   final String price;
   final String description;
   final bool active;
@@ -85,7 +79,6 @@ class ItemInput {
   Map<String, dynamic> toJson() => {
         'categoryId': categoryId,
         'name': name,
-        'type': type?.name,
         'price': price,
         'description': description,
         'active': active,

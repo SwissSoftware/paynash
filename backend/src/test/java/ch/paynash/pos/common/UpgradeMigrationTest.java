@@ -271,6 +271,35 @@ class UpgradeMigrationTest {
 		jdbc.sql("DROP SCHEMA " + SCHEMA + " CASCADE").update();
 	}
 
+	/** Change remove-item-type, design D1: items and lines stay, only their type goes; any item may have a duration. */
+	@Test
+	void removeItemTypeMigrationKeepsItemsAndLines() {
+		jdbc.sql("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE").update();
+		flyway("17").migrate();
+		in(SCHEMA, """
+				INSERT INTO staff (id, username, display_name, role, pin_hash) OVERRIDING SYSTEM VALUE
+				    VALUES (1, 'anna', 'Anna', 'waiter', 'h');
+				INSERT INTO category (id, name) OVERRIDING SYSTEM VALUE VALUES (1, 'Drinks'), (2, 'Face');
+				INSERT INTO menu_item (id, category_id, name, type, price_rappen, duration_min) OVERRIDING SYSTEM VALUE
+				    VALUES (1, 1, 'Cola', 'drink', 450, NULL), (2, 2, 'Facial', 'service', 12000, 60);
+				INSERT INTO orders (id, table_label, sent_by, sent_at) OVERRIDING SYSTEM VALUE VALUES (1, '12', 1, now());
+				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, type_snapshot, category_snapshot,
+				    unit_price_snapshot, qty, status)
+				    VALUES (1, 1, 'Cola', 'drink', 'Drinks', 450, 2, 'sent');
+				""");
+
+		var result = flyway(null).migrate();
+
+		assertThat(result.success).isTrue();
+		assertThat(rows("SELECT name || ':' || coalesce(duration_min::text, '-') FROM menu_item ORDER BY id"))
+			.containsExactly("Cola:-", "Facial:60");
+		assertThat(one("SELECT name_snapshot || ':' || qty FROM order_line")).isEqualTo("Cola:2");
+		in(SCHEMA, "UPDATE menu_item SET duration_min = 15 WHERE id = 1;");
+		assertThat(one("SELECT duration_min::text FROM menu_item WHERE id = 1")).isEqualTo("15");
+		jdbc.sql("SET search_path TO public").update();
+		jdbc.sql("DROP SCHEMA " + SCHEMA + " CASCADE").update();
+	}
+
 	private java.util.List<String> rows(String sql) {
 		return jdbc.sql(sql.replaceAll("\\b(FROM|JOIN) (\\w+)", "$1 " + SCHEMA + ".$2")).query(String.class).list();
 	}

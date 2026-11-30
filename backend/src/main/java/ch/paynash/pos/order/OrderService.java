@@ -170,7 +170,7 @@ public class OrderService {
 		for (NewLine line : lines) {
 			MenuItem item = items.get(line.menuItemId());
 			String category = menu.findCategory(item.categoryId()).map(Category::name).orElseThrow();
-			orders.insertLine(orderId, item.id(), item.name(), item.type(), category, item.priceRappen(),
+			orders.insertLine(orderId, item.id(), item.name(), category, item.priceRappen(),
 					item.vatRatePermille(), line.qty(), blankToNull(line.note()));
 		}
 		OrderDetail detail = detail(orderId);

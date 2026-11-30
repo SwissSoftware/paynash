@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.printing.PrintJob;
 import ch.paynash.pos.printing.PrintingTestSupport;
 import ch.paynash.pos.staff.Role;
@@ -35,12 +34,12 @@ class StationCancelTest extends PrintingTestSupport {
 	void setUp() throws Exception {
 		waiter = waiterToken();
 		annaId = staffRepository.findByUsername("anna").orElseThrow().id();
-		long bar = printer("Bar", OFFLINE, ItemType.DRINK);
-		printer("Kitchen", OFFLINE, ItemType.FOOD);
+		long bar = printer("Bar", OFFLINE, Station.BAR);
+		printer("Kitchen", OFFLINE, Station.KITCHEN);
 		stationId = createStation("station-bar", "5555", bar);
 		barStation = login("station-bar", "5555");
-		cola = item("Drinks", "Beer", ItemType.DRINK);
-		pizza = item("Pizzas", "Margherita", ItemType.FOOD);
+		cola = item("Drinks", "Beer", Station.BAR);
+		pizza = item("Pizzas", "Margherita", Station.KITCHEN);
 	}
 
 	@Test

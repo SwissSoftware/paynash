@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.jayway.jsonpath.JsonPath;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.menu.MenuRepository;
 import ch.paynash.pos.settings.Template;
 import ch.paynash.pos.settings.SettingsService;
@@ -41,8 +40,8 @@ abstract class InvoiceTestSupport extends IntegrationTest {
 		settingsService.applyTemplate(Template.SALON);
 		settingsService.updateDetails(details(false, null));
 		long face = menu.insertCategory("Face");
-		facial = menu.insertItem(face, "Facial", ItemType.SERVICE, 12000, null, true, 60, 81);
-		tint = menu.insertItem(face, "Eyebrow tint", ItemType.SERVICE, 2500, null, true, null, 81);
+		facial = menu.insertItem(face, "Facial", 12000, null, true, 60, 81);
+		tint = menu.insertItem(face, "Eyebrow tint", 2500, null, true, null, 81);
 		laura = customer("Laura", "Meier", "Bahnhofstrasse 5", "3000", "Bern");
 	}
 

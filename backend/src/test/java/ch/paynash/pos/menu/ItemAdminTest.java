@@ -34,11 +34,11 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void createDrinkItem() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "Espresso", "type", "drink", "price", "4.50", "description",
+		postItem(json("categoryId", hotDrinks, "name", "Espresso", "price", "4.50", "description",
 				"Double shot"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.name").value("Espresso"))
-			.andExpect(jsonPath("$.type").value("drink"))
+			.andExpect(jsonPath("$.type").doesNotExist())
 			.andExpect(jsonPath("$.price").value("4.50"))
 			.andExpect(jsonPath("$.categoryId").value(hotDrinks))
 			.andExpect(jsonPath("$.description").value("Double shot"))
@@ -48,22 +48,22 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void priceIsNormalisedToTwoDecimals() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "Tea", "type", "drink", "price", "4.5"))
+		postItem(json("categoryId", hotDrinks, "name", "Tea", "price", "4.5"))
 			.andExpect(jsonPath("$.price").value("4.50"));
-		postItem(json("categoryId", hotDrinks, "name", "Water", "type", "drink", "price", "0"))
+		postItem(json("categoryId", hotDrinks, "name", "Water", "price", "0"))
 			.andExpect(jsonPath("$.price").value("0.00"));
 	}
 
 	@Test
 	void negativePriceIsRejected() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "X", "type", "drink", "price", "-1.00"))
+		postItem(json("categoryId", hotDrinks, "name", "X", "price", "-1.00"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.price").value("Price must be at least 0.00 with at most two decimals"));
 	}
 
 	@Test
 	void moreThanTwoDecimalsIsRejected() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "X", "type", "drink", "price", "4.505"))
+		postItem(json("categoryId", hotDrinks, "name", "X", "price", "4.505"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.price").exists());
 	}
@@ -75,32 +75,34 @@ class ItemAdminTest extends MenuTestSupport {
 	}
 
 	@Test
-	void missingTypeIsRejected() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "X", "price", "1.00")).andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.errors.type").value("Type is required (food, drink, or service)"));
+	void itemNeedsNoType() throws Exception {
+		// Spec menu-catalog, "No type asked": name, category, and price are enough.
+		postItem(json("categoryId", hotDrinks, "name", "X", "price", "1.00")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.type").doesNotExist());
 	}
 
 	@Test
-	void unknownTypeIsRejected() throws Exception {
+	void typeFromAnOlderClientIsIgnored() throws Exception {
 		postItem(json("categoryId", hotDrinks, "name", "X", "type", "dessert", "price", "1.00"))
-			.andExpect(status().isBadRequest());
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.type").doesNotExist());
 	}
 
 	@Test
 	void nameIsRequiredAndAtMost80Characters() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", " ", "type", "drink", "price", "1.00"))
+		postItem(json("categoryId", hotDrinks, "name", " ", "price", "1.00"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.name").exists());
-		postItem(json("categoryId", hotDrinks, "name", "x".repeat(81), "type", "drink", "price", "1.00"))
+		postItem(json("categoryId", hotDrinks, "name", "x".repeat(81), "price", "1.00"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.name").exists());
-		postItem(json("categoryId", hotDrinks, "name", "x".repeat(80), "type", "drink", "price", "1.00"))
+		postItem(json("categoryId", hotDrinks, "name", "x".repeat(80), "price", "1.00"))
 			.andExpect(status().isCreated());
 	}
 
 	@Test
 	void descriptionIsAtMost200Characters() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "X", "type", "drink", "price", "1.00", "description",
+		postItem(json("categoryId", hotDrinks, "name", "X", "price", "1.00", "description",
 				"d".repeat(201)))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.description").exists());
@@ -108,24 +110,24 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void unknownCategoryIsRejected() throws Exception {
-		postItem(json("categoryId", 999999, "name", "X", "type", "drink", "price", "1.00"))
+		postItem(json("categoryId", 999999, "name", "X", "price", "1.00"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.categoryId").value("Category does not exist"));
 	}
 
 	@Test
 	void deactivateAndReactivate() throws Exception {
-		long id = createItem(hotDrinks, "Tiramisu", "food", "9.00");
-		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "type", "food", "price", "9.00", "active", false))
+		long id = createItem(hotDrinks, "Tiramisu", "9.00");
+		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "price", "9.00", "active", false))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.active").value(false));
-		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "type", "food", "price", "9.00", "active", true))
+		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "price", "9.00", "active", true))
 			.andExpect(jsonPath("$.active").value(true));
 	}
 
 	@Test
 	void deleteDrinkThatWasNeverOrderedRemovesItAndItsImage() throws Exception {
-		long id = createItem(hotDrinks, "Espreso", "drink", "4.50");
+		long id = createItem(hotDrinks, "Espreso", "4.50");
 		String url = uploadImage(id);
 		mvc.perform(get(url)).andExpect(status().isOk());
 
@@ -140,7 +142,7 @@ class ItemAdminTest extends MenuTestSupport {
 	@Test
 	void deleteServiceThatWasNeverOrdered() throws Exception {
 		long face = createCategory("Face");
-		long id = createItem(face, "Test service", "service", "50.00");
+		long id = createItem(face, "Test service", "50.00");
 		deleteItem(id, admin).andExpect(status().isNoContent());
 		assertThat(jdbc.sql("SELECT count(*) FROM menu_item WHERE id = ?").param(id).query(Long.class).single())
 			.isZero();
@@ -148,8 +150,8 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void sharedImageStaysWhileAnotherItemUsesIt() throws Exception {
-		long a = createItem(hotDrinks, "Espresso", "drink", "4.50");
-		long b = createItem(hotDrinks, "Ristretto", "drink", "4.50");
+		long a = createItem(hotDrinks, "Espresso", "4.50");
+		long b = createItem(hotDrinks, "Ristretto", "4.50");
 		String url = uploadImage(a);
 		jdbc.sql("UPDATE menu_item SET image_ref = (SELECT image_ref FROM menu_item WHERE id = ?) WHERE id = ?")
 			.params(a, b)
@@ -162,7 +164,7 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void deleteOrderedItemIsRejectedAndChangesNothing() throws Exception {
-		long id = createItem(hotDrinks, "Margherita", "food", "18.00");
+		long id = createItem(hotDrinks, "Margherita", "18.00");
 		long order = sendOrder(id);
 
 		deleteItem(id, admin).andExpect(status().isConflict())
@@ -179,7 +181,7 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void itemOrderedOnlyInAVoidedOrderCannotBeDeleted() throws Exception {
-		long id = createItem(hotDrinks, "Tea", "drink", "4.00");
+		long id = createItem(hotDrinks, "Tea", "4.00");
 		long order = sendOrder(id);
 		mvc.perform(post("/admin/orders/" + order + "/void").header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
@@ -190,16 +192,16 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void waiterCannotDeleteItems() throws Exception {
-		long id = createItem(hotDrinks, "Tea", "drink", "4.00");
+		long id = createItem(hotDrinks, "Tea", "4.00");
 		deleteItem(id, waiterToken()).andExpect(status().isForbidden());
 	}
 
 	@Test
 	void editChangesPriceAndMovesBetweenCategories() throws Exception {
 		long cold = createCategory("Cold drinks");
-		createItem(cold, "Cola", "drink", "4.50");
-		long id = createItem(hotDrinks, "Ice tea", "drink", "4.00");
-		update(id, json("categoryId", cold, "name", "Ice tea", "type", "drink", "price", "5.00", "active", true))
+		createItem(cold, "Cola", "4.50");
+		long id = createItem(hotDrinks, "Ice tea", "4.00");
+		update(id, json("categoryId", cold, "name", "Ice tea", "price", "5.00", "active", true))
 			.andExpect(jsonPath("$.price").value("5.00"))
 			.andExpect(jsonPath("$.categoryId").value(cold))
 			.andExpect(jsonPath("$.displayOrder").value(1));
@@ -207,8 +209,8 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void reorderItemsWithinCategory() throws Exception {
-		long a = createItem(hotDrinks, "A", "drink", "1.00");
-		long b = createItem(hotDrinks, "B", "drink", "1.00");
+		long a = createItem(hotDrinks, "A", "1.00");
+		long b = createItem(hotDrinks, "B", "1.00");
 		mvc.perform(put("/admin/categories/" + hotDrinks + "/items/order")
 			.header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
@@ -219,8 +221,8 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void adminListIncludesInactiveItems() throws Exception {
-		long id = createItem(hotDrinks, "Tiramisu", "food", "9.00");
-		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "type", "food", "price", "9.00", "active", false));
+		long id = createItem(hotDrinks, "Tiramisu", "9.00");
+		update(id, json("categoryId", hotDrinks, "name", "Tiramisu", "price", "9.00", "active", false));
 		mvc.perform(get("/admin/items").header(HttpHeaders.AUTHORIZATION, bearer(admin)))
 			.andExpect(jsonPath("$[0].name").value("Tiramisu"))
 			.andExpect(jsonPath("$[0].active").value(false));
@@ -231,7 +233,7 @@ class ItemAdminTest extends MenuTestSupport {
 		String waiter = waiterToken();
 		mvc.perform(post("/admin/items").header(HttpHeaders.AUTHORIZATION, bearer(waiter))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json("categoryId", hotDrinks, "name", "X", "type", "drink", "price", "1.00")))
+			.content(json("categoryId", hotDrinks, "name", "X", "price", "1.00")))
 			.andExpect(status().isForbidden());
 	}
 
@@ -239,24 +241,32 @@ class ItemAdminTest extends MenuTestSupport {
 	void createServiceInSalonMode() throws Exception {
 		settingsService.applyTemplate(Template.SALON);
 		long face = createCategory("Face");
-		postItem(json("categoryId", face, "name", "Facial", "type", "service", "price", "120.00", "durationMin", 60))
+		postItem(json("categoryId", face, "name", "Facial", "price", "120.00", "durationMin", 60))
 			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.type").value("service"))
 			.andExpect(jsonPath("$.durationMin").value(60))
 			.andExpect(jsonPath("$.vatRate").value("8.1"));
 	}
 
 	@Test
 	void foodIsAcceptedInASalon() throws Exception {
-		// Spec menu-catalog, "Hair salon with drinks": item types no longer depend on a mode.
+		// Spec menu-catalog, "Hair salon with drinks": any item can be sold in any mode.
 		settingsService.applyTemplate(Template.SALON);
-		postItem(json("categoryId", hotDrinks, "name", "Espresso", "type", "drink", "price", "4.50"))
+		postItem(json("categoryId", hotDrinks, "name", "Espresso", "price", "4.50"))
 			.andExpect(status().isCreated());
 	}
 
 	@Test
+	void anyItemMayHaveADuration() throws Exception {
+		// Spec menu-catalog, "Duration on any item".
+		long food = createCategory("Food");
+		postItem(json("categoryId", food, "name", "Brunch buffet", "price", "39.00", "durationMin", 90))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.durationMin").value(90));
+	}
+
+	@Test
 	void serviceIsAcceptedAtAnEvent() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "Facial", "type", "service", "price", "120.00"))
+		postItem(json("categoryId", hotDrinks, "name", "Facial", "price", "120.00"))
 			.andExpect(status().isCreated());
 	}
 
@@ -264,7 +274,7 @@ class ItemAdminTest extends MenuTestSupport {
 	void invalidDurationIsRejected() throws Exception {
 		settingsService.applyTemplate(Template.SALON);
 		for (int minutes : new int[] { 0, 900 }) {
-			postItem(json("categoryId", hotDrinks, "name", "Facial", "type", "service", "price", "120.00",
+			postItem(json("categoryId", hotDrinks, "name", "Facial", "price", "120.00",
 					"durationMin", minutes))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors.durationMin").value("Duration must be between 5 and 600 minutes"));
@@ -273,20 +283,20 @@ class ItemAdminTest extends MenuTestSupport {
 
 	@Test
 	void vatRateDefaultsTo81AndOnlyAllowedRatesAreAccepted() throws Exception {
-		postItem(json("categoryId", hotDrinks, "name", "Tea", "type", "drink", "price", "4.00", "vatRate", "2.6"))
+		postItem(json("categoryId", hotDrinks, "name", "Tea", "price", "4.00", "vatRate", "2.6"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.vatRate").value("2.6"));
-		postItem(json("categoryId", hotDrinks, "name", "Cola", "type", "drink", "price", "4.00", "vatRate", "7.7"))
+		postItem(json("categoryId", hotDrinks, "name", "Cola", "price", "4.00", "vatRate", "7.7"))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.vatRate").value("VAT rate must be one of 8.1, 2.6, 3.8, or 0"));
 	}
 
 	@Test
 	void editWithoutVatRateKeepsTheCurrentRate() throws Exception {
-		long tea = createItem(hotDrinks, "Tea", "drink", "4.00");
-		update(tea, json("categoryId", hotDrinks, "name", "Tea", "type", "drink", "price", "4.00", "vatRate", "0"))
+		long tea = createItem(hotDrinks, "Tea", "4.00");
+		update(tea, json("categoryId", hotDrinks, "name", "Tea", "price", "4.00", "vatRate", "0"))
 			.andExpect(jsonPath("$.vatRate").value("0.0"));
-		update(tea, json("categoryId", hotDrinks, "name", "Tea", "type", "drink", "price", "4.20"))
+		update(tea, json("categoryId", hotDrinks, "name", "Tea", "price", "4.20"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.vatRate").value("0.0"));
 	}

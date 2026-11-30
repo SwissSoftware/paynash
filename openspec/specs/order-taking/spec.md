@@ -58,11 +58,19 @@ A logged-in waiter SHALL be able to build an order and send it in one step. Whil
 - **THEN** the system rejects it, and the draft stays on the screen
 
 ### Requirement: Order lines with food and drinks
-An order SHALL contain any mix of food and drink lines. Each line references an active menu item and has a quantity from 1 to 99, an optional note of at most 140 characters (e.g. "no onions"), and the item's name, type, and unit price at the time it was sent. Before sending, lines can be added, changed, and removed freely.
+An order SHALL contain any mix of items, such as food, drinks, and services. Each line references an active menu item and has a quantity from 1 to 99, an optional note of at most 140 characters (e.g. "no onions"), and the item's name, unit price, and VAT rate at the time it was sent. Lines SHALL NOT store or show an item type. Before sending, lines can be added, changed, and removed freely.
 
 #### Scenario: Add mixed items
 - **WHEN** a waiter adds 2 × "Cola" and 1 × "Margherita" with the note "extra spicy"
 - **THEN** the draft order shows both lines, with the note on the pizza and a correct running total
+
+#### Scenario: Service and drink in one order
+- **WHEN** a staff member adds 1 × "Haircut" and 1 × "Espresso" and confirms
+- **THEN** both lines are saved in one order
+
+#### Scenario: Two services with a note
+- **WHEN** a staff member adds 1 × "Facial" with the note "sensitive skin" and 2 × "Eyebrow tint"
+- **THEN** the draft shows both lines, the note, and the running total
 
 #### Scenario: Inactive item rejected
 - **WHEN** an order is sent that contains an item which was deactivated in the meantime
@@ -179,17 +187,6 @@ While `customers` is on, staff and admins SHALL be able to pick a customer for a
 #### Scenario: Double-tap confirm
 - **WHEN** the same confirm request reaches the system twice
 - **THEN** only one order is saved
-
-### Requirement: Service lines
-An order SHALL accept lines of any item type, so services, food, and drinks can be mixed. Each service line references an active service and has a quantity from 1 to 99, an optional note of at most 140 characters, and the service's name, type, unit price, and VAT rate at the time it was confirmed.
-
-#### Scenario: Two services with a note
-- **WHEN** a staff member adds 1 × "Facial" with the note "sensitive skin" and 2 × "Eyebrow tint"
-- **THEN** the draft shows both lines, the note, and the running total
-
-#### Scenario: Service and drink in one order
-- **WHEN** a staff member adds 1 × "Haircut" and 1 × "Espresso" and confirms
-- **THEN** both lines are saved in one order
 
 ### Requirement: Order history with customers and invoices
 While `customers` is on, the order history SHALL show the customer name and number of each order that has a customer, next to its table label if it also has one. While `invoices` is on, it SHALL show the invoice status (`not invoiced`, the invoice number with `open` or `paid`, or cancelled) of every order, with or without a customer, and staff SHALL be able to issue the invoice of a not invoiced order from the history.

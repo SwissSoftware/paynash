@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
 import ch.paynash.pos.common.IdempotencyFilter;
-import ch.paynash.pos.menu.ItemType;
 
 class SendOrderTest extends OrderTestSupport {
 
@@ -28,8 +27,8 @@ class SendOrderTest extends OrderTestSupport {
 	void setUp() throws Exception {
 		anna = waiterToken();
 		drinks = category("Drinks");
-		cola = item(drinks, "Cola", ItemType.DRINK, 450);
-		margherita = item(category("Pizzas"), "Margherita", ItemType.FOOD, 1800);
+		cola = item(drinks, "Cola", 450);
+		margherita = item(category("Pizzas"), "Margherita", 1800);
 	}
 
 	@Test
@@ -47,7 +46,7 @@ class SendOrderTest extends OrderTestSupport {
 			.andExpect(jsonPath("$.lines[0].category").value("Drinks"))
 			.andExpect(jsonPath("$.lines[0].unitPrice").value("4.50"))
 			.andExpect(jsonPath("$.lines[0].lineTotal").value("9.00"))
-			.andExpect(jsonPath("$.lines[1].type").value("food"))
+			.andExpect(jsonPath("$.lines[1].type").doesNotExist())
 			.andExpect(jsonPath("$.lines[1].note").value("extra spicy"))
 			.andExpect(jsonPath("$.total").value("27.00"));
 	}
@@ -79,7 +78,7 @@ class SendOrderTest extends OrderTestSupport {
 	@Test
 	void laterMenuChangesDoNotChangeASentOrder() throws Exception {
 		long order = sendOrder(anna, "12", line(cola, 1));
-		menu.updateItem(cola, drinks, "Coca-Cola", ItemType.DRINK, 500, null, true, null, 81);
+		menu.updateItem(cola, drinks, "Coca-Cola", 500, null, true, null, 81);
 
 		as(anna, get("/orders/" + order))
 			.andExpect(jsonPath("$.lines[0].name").value("Cola"))
@@ -119,7 +118,7 @@ class SendOrderTest extends OrderTestSupport {
 
 	@Test
 	void inactiveItemsRejectTheWholeOrder() throws Exception {
-		menu.updateItem(cola, drinks, "Cola", ItemType.DRINK, 450, null, false, null, 81);
+		menu.updateItem(cola, drinks, "Cola", 450, null, false, null, 81);
 
 		send(anna, "12", line(margherita, 1), line(cola, 1), line(cola, 2)).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value("Cola no longer available"))
@@ -130,7 +129,7 @@ class SendOrderTest extends OrderTestSupport {
 
 	@Test
 	void deletedItemRejectsTheWholeOrderLikeAnInactiveItem() throws Exception {
-		long tea = item(drinks, "Tea", ItemType.DRINK, 400);
+		long tea = item(drinks, "Tea", 400);
 		menu.deleteItem(tea);
 
 		send(anna, "12", line(margherita, 1), line(tea, 1), line(tea, 2)).andExpect(status().isConflict())
@@ -142,7 +141,7 @@ class SendOrderTest extends OrderTestSupport {
 
 	@Test
 	void inactiveAndDeletedItemsAreReportedTogether() throws Exception {
-		menu.updateItem(cola, drinks, "Cola", ItemType.DRINK, 450, null, false, null, 81);
+		menu.updateItem(cola, drinks, "Cola", 450, null, false, null, 81);
 
 		send(anna, "12", line(cola, 1), line(999999, 1)).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.detail").value("Cola, deleted items no longer available"))

@@ -11,7 +11,7 @@ Future<(AppHarness, int)> start(WidgetTester tester,
   final b = app.backend;
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
-  final cola = b.addItem(b.addCategory('Drinks'), 'Cola', 'drink', '4.50');
+  final cola = b.addItem(b.addCategory('Drinks'), 'Cola', '4.50');
   await app.start();
   if (size != null) tester.view.physicalSize = size;
   await app.login(admin ? 'boss' : 'anna', admin ? '1111' : '4711');

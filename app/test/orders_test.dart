@@ -22,9 +22,9 @@ Future<(AppHarness, _Menu)> start(
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
   menu.drinks = b.addCategory('Drinks');
-  menu.cola = b.addItem(menu.drinks, 'Cola', 'drink', '4.50');
-  menu.beer = b.addItem(menu.drinks, 'Beer', 'drink', '6.00');
-  menu.pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', 'food', '18.00');
+  menu.cola = b.addItem(menu.drinks, 'Cola', '4.50');
+  menu.beer = b.addItem(menu.drinks, 'Beer', '6.00');
+  menu.pizza = b.addItem(b.addCategory('Pizzas'), 'Margherita', '18.00');
   await app.start();
   if (size != const Size(1280, 900)) tester.view.physicalSize = size;
   await app.login(admin ? 'boss' : 'anna', admin ? '1111' : '4711');
@@ -314,7 +314,7 @@ void main() {
       final mains = app.backend.addCategory('Mains');
       final ids = [
         for (var i = 1; i <= 8; i++)
-          app.backend.addItem(mains, 'Zürcher Geschnetzeltes mit Rösti $i', 'food', '38.50'),
+          app.backend.addItem(mains, 'Zürcher Geschnetzeltes mit Rösti $i', '38.50'),
       ];
       await tester.pump(Polling.pollInterval);
       await tester.pumpAndSettle();

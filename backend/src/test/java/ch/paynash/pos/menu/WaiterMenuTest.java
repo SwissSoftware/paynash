@@ -33,9 +33,9 @@ class WaiterMenuTest extends MenuTestSupport {
 		drinks = createCategory("Drinks");
 		pizzas = createCategory("Pizzas");
 		createCategory("Empty");
-		createItem(drinks, "Cola", "drink", "4.50");
-		createItem(drinks, "Beer", "drink", "6.00");
-		createItem(pizzas, "Margherita", "food", "18.00");
+		createItem(drinks, "Cola", "4.50");
+		createItem(drinks, "Beer", "6.00");
+		createItem(pizzas, "Margherita", "18.00");
 	}
 
 	@Test
@@ -44,18 +44,17 @@ class WaiterMenuTest extends MenuTestSupport {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.categories[*].name", contains("Drinks", "Pizzas")))
 			.andExpect(jsonPath("$.categories[0].items[*].name", contains("Cola", "Beer")))
-			.andExpect(jsonPath("$.categories[0].items[0].type").value("drink"))
+			.andExpect(jsonPath("$.categories[0].items[0].type").doesNotExist())
 			.andExpect(jsonPath("$.categories[0].items[0].price").value("4.50"))
-			.andExpect(jsonPath("$.categories[1].items[0].type").value("food"))
 			.andExpect(jsonPath("$.categories[1].items[0].imageUrl").doesNotExist());
 	}
 
 	@Test
 	void deactivatedItemIsMissing() throws Exception {
-		long tiramisu = createItem(pizzas, "Tiramisu", "food", "9.00");
+		long tiramisu = createItem(pizzas, "Tiramisu", "9.00");
 		mvc.perform(put("/admin/items/" + tiramisu).header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json("categoryId", pizzas, "name", "Tiramisu", "type", "food", "price", "9.00", "active", false)));
+			.content(json("categoryId", pizzas, "name", "Tiramisu", "price", "9.00", "active", false)));
 
 		mvc.perform(get("/menu").header(HttpHeaders.AUTHORIZATION, bearer(waiter)))
 			.andExpect(jsonPath("$.categories[1].items[*].name", contains("Margherita")));
@@ -79,7 +78,7 @@ class WaiterMenuTest extends MenuTestSupport {
 			.andReturn()
 			.getResponse()
 			.getHeader(HttpHeaders.ETAG);
-		createItem(pizzas, "Funghi", "food", "20.00");
+		createItem(pizzas, "Funghi", "20.00");
 
 		String after = mvc.perform(get("/menu").header(HttpHeaders.AUTHORIZATION, bearer(waiter))
 			.header(HttpHeaders.IF_NONE_MATCH, before))
@@ -101,7 +100,7 @@ class WaiterMenuTest extends MenuTestSupport {
 		long face = createCategory("Face");
 		mvc.perform(post("/admin/items").header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json("categoryId", face, "name", "Facial", "type", "service", "price", "120.00", "durationMin",
+			.content(json("categoryId", face, "name", "Facial", "price", "120.00", "durationMin",
 					60)))
 			.andExpect(status().isCreated());
 		mvc.perform(get("/menu").header(HttpHeaders.AUTHORIZATION, bearer(waiter)))

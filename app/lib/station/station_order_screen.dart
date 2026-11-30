@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
-import '../menu/item_visuals.dart';
 import '../orders/order_models.dart';
 import 'station_api.dart';
 
@@ -88,7 +87,6 @@ class _StationOrderScreenState extends State<StationOrderScreen> {
                 for (final line in order.lines)
                   ListTile(
                     key: Key('station-line-${line.id}'),
-                    leading: ItemTypeBadge(line.type),
                     title: Text(
                       '${line.qty} × ${line.name}',
                       style: line.status == LineStatus.cancelled

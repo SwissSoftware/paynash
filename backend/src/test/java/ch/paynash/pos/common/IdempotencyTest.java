@@ -15,7 +15,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.menu.MenuRepository;
 import ch.paynash.pos.staff.Role;
 import ch.paynash.pos.support.IntegrationTest;
@@ -32,7 +31,7 @@ class IdempotencyTest extends IntegrationTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		anna = waiterToken();
-		cola = menu.insertItem(menu.insertCategory("Drinks"), "Cola", ItemType.DRINK, 450, null, true, null, 81);
+		cola = menu.insertItem(menu.insertCategory("Drinks"), "Cola", 450, null, true, null, 81);
 	}
 
 	@Test

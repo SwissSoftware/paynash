@@ -7,7 +7,6 @@ import '../customers/customer_api.dart';
 import '../customers/customer_models.dart';
 import '../customers/customer_picker.dart';
 import '../invoices/invoice_api.dart';
-import '../menu/item_visuals.dart';
 import '../menu/menu_api.dart';
 import '../menu/menu_browser.dart';
 import '../menu/menu_models.dart';
@@ -691,7 +690,6 @@ class _DraftLineTile extends StatelessWidget {
       visualDensity: dense ? VisualDensity.compact : null,
       contentPadding: dense ? const EdgeInsets.only(left: 16, right: 4) : null,
       horizontalTitleGap: dense ? 8 : null,
-      leading: ItemTypeBadge(line.item.type),
       title: Text(line.item.name, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: line.note == null ? null : Text(line.note!),
       trailing: Row(

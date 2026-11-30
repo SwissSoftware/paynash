@@ -11,7 +11,7 @@ Future<(AppHarness, int, int)> start(WidgetTester tester, {bool admin = false}) 
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
   b.salon.useSalon();
-  final facial = b.addItem(b.addCategory('Face'), 'Facial', 'service', '120.00', durationMin: 60);
+  final facial = b.addItem(b.addCategory('Face'), 'Facial', '120.00', durationMin: 60);
   final laura = b.salon.addCustomer('Laura', 'Meier');
   await app.start();
   await app.login(admin ? 'boss' : 'anna', admin ? '1111' : '4711');

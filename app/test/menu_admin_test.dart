@@ -33,15 +33,10 @@ Future<FakeBackend> pumpAdmin(WidgetTester tester, void Function(FakeBackend) se
   return backend;
 }
 
-Future<void> fillItem(WidgetTester tester,
-    {required String name, String? type, required String price}) async {
+Future<void> fillItem(WidgetTester tester, {required String name, required String price}) async {
   await tester.tap(find.byKey(const Key('item-add')));
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('item-name')), name);
-  if (type != null) {
-    await tester.tap(find.descendant(
-        of: find.byKey(const Key('item-type')), matching: find.text(type)));
-  }
   await tester.enterText(find.byKey(const Key('item-price')), price);
 }
 
@@ -66,7 +61,7 @@ void main() {
     final backend = await pumpAdmin(tester, (b) => b.addCategory('Pizzas'),
         picker: () async => PickedImage(onePixelPng, 'pizza.png'));
 
-    await fillItem(tester, name: 'Margherita', type: 'Food', price: '18.00');
+    await fillItem(tester, name: 'Margherita', price: '18.00');
     await tester.tap(find.byKey(const Key('image-choose')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('image-preview')), findsOneWidget);
@@ -75,27 +70,29 @@ void main() {
 
     final item = backend.items.single;
     expect(item['name'], 'Margherita');
-    expect(item['type'], 'food');
+    expect(item.containsKey('type'), isFalse);
     expect(item['price'], '18.00');
     expect(item['imageUrl'], '/images/upload-1.webp');
     final thumb = tester.widget<Image>(find.byKey(Key('thumb-${item['id']}')));
     expect((thumb.image as NetworkImage).url, 'http://backend/images/upload-1.webp');
   });
 
-  testWidgets('missing type shows the validation error', (tester) async {
+  testWidgets('the item dialog asks for no type', (tester) async {
+    // Spec menu-catalog, "No type asked".
     final backend = await pumpAdmin(tester, (b) => b.addCategory('Pizzas'));
 
     await fillItem(tester, name: 'Margherita', price: '18.00');
+    expect(find.byKey(const Key('item-type')), findsNothing);
     await tester.tap(find.byKey(const Key('item-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Type is required (food, drink, or service)'), findsOneWidget);
-    expect(backend.items, isEmpty);
+    expect(backend.items.single['name'], 'Margherita');
+    expect(backend.items.single.containsKey('type'), isFalse);
   });
 
   testWidgets('price field accepts at most two decimals', (tester) async {
     await pumpAdmin(tester, (b) => b.addCategory('Pizzas'));
-    await fillItem(tester, name: 'X', type: 'Food', price: '4.505');
+    await fillItem(tester, name: 'X', price: '4.505');
     final field = tester.widget<TextField>(find.byKey(const Key('item-price')));
     expect(field.controller!.text, isNot('4.505'));
   });
@@ -103,7 +100,7 @@ void main() {
   testWidgets('admin removes an image', (tester) async {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
-      id = b.addItem(b.addCategory('Pizzas'), 'Margherita', 'food', '18.00',
+      id = b.addItem(b.addCategory('Pizzas'), 'Margherita', '18.00',
           imageUrl: '/images/old.webp');
     });
 
@@ -121,7 +118,7 @@ void main() {
   testWidgets('admin deactivates an item', (tester) async {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
-      id = b.addItem(b.addCategory('Desserts'), 'Tiramisu', 'food', '9.00');
+      id = b.addItem(b.addCategory('Desserts'), 'Tiramisu', '9.00');
     });
 
     await tester.tap(find.byKey(Key('item-$id')));
@@ -138,7 +135,7 @@ void main() {
     late int cat;
     final backend = await pumpAdmin(tester, (b) {
       cat = b.addCategory('Pizzas');
-      b.addItem(cat, 'Margherita', 'food', '18.00');
+      b.addItem(cat, 'Margherita', '18.00');
     });
 
     await tester.tap(find.descendant(
@@ -162,8 +159,8 @@ void main() {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
       final cat = b.addCategory('Hot drinks');
-      id = b.addItem(cat, 'Espreso', 'drink', '4.50');
-      b.addItem(cat, 'Tea', 'drink', '4.00');
+      id = b.addItem(cat, 'Espreso', '4.50');
+      b.addItem(cat, 'Tea', '4.00');
     });
 
     await deleteViaMenu(tester, id);
@@ -178,7 +175,7 @@ void main() {
   testWidgets('cancelling the confirmation keeps the item', (tester) async {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
-      id = b.addItem(b.addCategory('Hot drinks'), 'Espresso', 'drink', '4.50');
+      id = b.addItem(b.addCategory('Hot drinks'), 'Espresso', '4.50');
     });
 
     await deleteViaMenu(tester, id);
@@ -192,7 +189,7 @@ void main() {
   testWidgets('an ordered item cannot be deleted and can be deactivated instead', (tester) async {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
-      id = b.addItem(b.addCategory('Pizzas'), 'Margherita', 'food', '18.00');
+      id = b.addItem(b.addCategory('Pizzas'), 'Margherita', '18.00');
       b.addSentOrder('12', b.staff.first, [(id, 1)]);
     });
 
@@ -212,7 +209,7 @@ void main() {
   testWidgets('an inactive ordered item only offers OK', (tester) async {
     late int id;
     final backend = await pumpAdmin(tester, (b) {
-      id = b.addItem(b.addCategory('Pizzas'), 'Funghi', 'food', '20.00', active: false);
+      id = b.addItem(b.addCategory('Pizzas'), 'Funghi', '20.00', active: false);
       b.addSentOrder('12', b.staff.first, [(id, 1)]);
     });
 
@@ -227,7 +224,7 @@ void main() {
   });
 
   group('salon services', () {
-    testWidgets('admin creates a service with a duration; the type starts as service', (
+    testWidgets('admin creates a service with a duration', (
       tester,
     ) async {
       final backend = await pumpAdmin(
@@ -238,8 +235,7 @@ void main() {
       expect(find.text('Add service'), findsOneWidget);
       await tester.tap(find.byKey(const Key('item-add')));
       await tester.pumpAndSettle();
-      // All types can be chosen; where items are called services, service is preselected.
-      expect(find.byKey(const Key('item-type')), findsOneWidget);
+      expect(find.byKey(const Key('item-type')), findsNothing);
       expect(
         find.byKey(const Key('item-vat-rate')),
         findsNothing,
@@ -252,7 +248,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final item = backend.items.single;
-      expect(item['type'], 'service');
+      expect(item.containsKey('type'), isFalse);
       expect(item['durationMin'], 60);
       expect(find.text('Facial'), findsOneWidget);
     });
@@ -299,16 +295,17 @@ void main() {
       expect(backend.items.single['vatRate'], '2.6');
     });
 
-    testWidgets('event offers every type, a duration only for services', (
+    testWidgets('any item can get a duration, outside a salon too', (
       tester,
     ) async {
-      await pumpAdmin(tester, (b) => b.addCategory('Drinks'));
-      await tester.tap(find.byKey(const Key('item-add')));
+      // Spec menu-catalog, "Duration on any item".
+      final backend = await pumpAdmin(tester, (b) => b.addCategory('Food'));
+      await fillItem(tester, name: 'Brunch buffet', price: '39.00');
+      expect(find.byKey(const Key('item-type')), findsNothing);
+      await tester.enterText(find.byKey(const Key('item-duration')), '90');
+      await tester.tap(find.byKey(const Key('item-save')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('item-type')), findsOneWidget);
-      // Spec menu-catalog: item types no longer depend on a mode.
-      expect(find.text('Service'), findsOneWidget);
-      expect(find.byKey(const Key('item-duration')), findsNothing);
+      expect(backend.items.single['durationMin'], 90);
     });
   });
 }

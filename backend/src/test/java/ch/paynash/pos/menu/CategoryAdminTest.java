@@ -82,7 +82,7 @@ class CategoryAdminTest extends MenuTestSupport {
 	@Test
 	void categoryIsDeletableOnceItsOnlyUnorderedItemIsDeleted() throws Exception {
 		long id = createCategory("Test");
-		long item = createItem(id, "Test item", "food", "1.00");
+		long item = createItem(id, "Test item", "1.00");
 		mvc.perform(delete("/admin/items/" + item).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
 			.andExpect(status().isNoContent());
 		mvc.perform(delete("/admin/categories/" + id).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
@@ -92,11 +92,11 @@ class CategoryAdminTest extends MenuTestSupport {
 	@Test
 	void deleteNonEmptyCategoryIsRejectedWithItemNames() throws Exception {
 		long id = createCategory("Pizzas");
-		createItem(id, "Margherita", "food", "18.00");
-		long funghi = createItem(id, "Funghi", "food", "20.00");
+		createItem(id, "Margherita", "18.00");
+		long funghi = createItem(id, "Funghi", "20.00");
 		mvc.perform(put("/admin/items/" + funghi).header(HttpHeaders.AUTHORIZATION, bearer(admin))
 			.contentType(MediaType.APPLICATION_JSON)
-			.content(json("categoryId", id, "name", "Funghi", "type", "food", "price", "20.00", "active", false)));
+			.content(json("categoryId", id, "name", "Funghi", "price", "20.00", "active", false)));
 
 		mvc.perform(delete("/admin/categories/" + id).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
 			.andExpect(status().isConflict())

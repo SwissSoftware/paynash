@@ -6,8 +6,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
@@ -19,7 +21,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.jayway.jsonpath.JsonPath;
 
-import ch.paynash.pos.menu.ItemType;
 import ch.paynash.pos.menu.MenuRepository;
 import ch.paynash.pos.support.FakeEposPrinter;
 import ch.paynash.pos.support.IntegrationTest;
@@ -51,21 +52,25 @@ public abstract class PrintingTestSupport extends IntegrationTest {
 		return fake;
 	}
 
-	/** Ticket printers by the item type whose categories they print, as the migration sets up existing printers. */
-	private final Map<ItemType, List<Long>> printersByType = new EnumMap<>(ItemType.class);
-
 	/**
-	 * A ticket printer for the categories holding items of {@code type}, now and when {@link #item} adds them later,
-	 * so tests read like "the drink printer".
+	 * Test shorthand for "the kitchen printer" and "the bar printer". Items no longer have a type, so a station is just
+	 * the set of categories that {@link #item} put into it.
 	 */
-	protected long printer(String name, String address, ItemType type) {
+	protected enum Station {
+		KITCHEN, BAR
+	}
+
+	private final Map<Station, List<Long>> printersByStation = new EnumMap<>(Station.class);
+
+	private final Map<Station, Set<String>> categoriesByStation = new EnumMap<>(Station.class);
+
+	/** A ticket printer for the categories of {@code station}, now and when {@link #item} adds them later. */
+	protected long printer(String name, String address, Station station) {
 		long id = printerRepository.insert(name, address, "local_printer", true, false, true);
-		printersByType.computeIfAbsent(type, t -> new ArrayList<>()).add(id);
-		jdbc.sql("""
-				INSERT INTO printer_category (printer_id, category_id)
-				SELECT DISTINCT ?, category_id FROM menu_item WHERE type = ? ON CONFLICT DO NOTHING""")
-			.params(id, type.dbValue())
-			.update();
+		printersByStation.computeIfAbsent(station, s -> new ArrayList<>()).add(id);
+		for (String category : categoriesByStation.getOrDefault(station, Set.of())) {
+			assign(id, category);
+		}
 		return id;
 	}
 
@@ -81,17 +86,18 @@ public abstract class PrintingTestSupport extends IntegrationTest {
 	/** An address where nothing listens, so connecting is refused at once. */
 	protected static final String OFFLINE = "127.0.0.1:1";
 
-	protected long item(String category, String name, ItemType type) {
+	protected long item(String category, String name, Station station) {
 		long categoryId = menu.findAllCategories()
 			.stream()
 			.filter(c -> c.name().equals(category))
 			.findFirst()
 			.map(c -> c.id())
 			.orElseGet(() -> menu.insertCategory(category));
-		for (long printerId : printersByType.getOrDefault(type, List.of())) {
+		categoriesByStation.computeIfAbsent(station, s -> new LinkedHashSet<>()).add(category);
+		for (long printerId : printersByStation.getOrDefault(station, List.of())) {
 			assign(printerId, category);
 		}
-		return menu.insertItem(categoryId, name, type, 450, null, true, null, 81);
+		return menu.insertItem(categoryId, name, 450, null, true, null, 81);
 	}
 
 	protected ResultActions as(String token, MockHttpServletRequestBuilder request) throws Exception {
@@ -125,10 +131,10 @@ public abstract class PrintingTestSupport extends IntegrationTest {
 		return jobRepository.findByOrder(orderId);
 	}
 
-	/** The order's first ticket on a printer of {@code type} (see {@link #printer}). */
-	protected PrintJob job(long orderId, ItemType type) {
-		List<Long> ofType = printersByType.getOrDefault(type, List.of());
-		return jobs(orderId).stream().filter(j -> ofType.contains(j.printerId())).findFirst().orElseThrow();
+	/** The order's first ticket on a printer of {@code station} (see {@link #printer}). */
+	protected PrintJob job(long orderId, Station station) {
+		List<Long> ofStation = printersByStation.getOrDefault(station, List.of());
+		return jobs(orderId).stream().filter(j -> ofStation.contains(j.printerId())).findFirst().orElseThrow();
 	}
 
 	protected long lineId(long orderId, String name) {

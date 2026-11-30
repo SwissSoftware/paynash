@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import ch.paynash.pos.menu.ItemType;
 
 class OrderHistoryTest extends OrderTestSupport {
 
@@ -25,8 +24,8 @@ class OrderHistoryTest extends OrderTestSupport {
 	void setUp() throws Exception {
 		anna = waiterToken();
 		boss = adminToken();
-		cola = item(category("Drinks"), "Cola", ItemType.DRINK, 450);
-		pizza = item(category("Pizzas"), "Margherita", ItemType.FOOD, 1800);
+		cola = item(category("Drinks"), "Cola", 450);
+		pizza = item(category("Pizzas"), "Margherita", 1800);
 	}
 
 	@Test

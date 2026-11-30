@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../invoices/invoice_api.dart';
 import '../invoices/invoice_screen.dart';
-import '../menu/item_visuals.dart';
 import 'order_api.dart';
 import 'order_history_screen.dart';
 import 'order_models.dart';
@@ -362,7 +361,6 @@ class _LineTile extends StatelessWidget {
 
     return ListTile(
       key: Key('line-${line.id}'),
-      leading: ItemTypeBadge(line.type),
       title: Text(
         '${line.qty} × ${line.name}',
         style: cancelled

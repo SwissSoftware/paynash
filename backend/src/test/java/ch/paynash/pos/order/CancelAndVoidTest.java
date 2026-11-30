@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.ResultActions;
 
-import ch.paynash.pos.menu.ItemType;
 
 class CancelAndVoidTest extends OrderTestSupport {
 
@@ -28,8 +27,8 @@ class CancelAndVoidTest extends OrderTestSupport {
 	void setUp() throws Exception {
 		anna = waiterToken();
 		boss = adminToken();
-		long colaItem = item(category("Drinks"), "Cola", ItemType.DRINK, 450);
-		long margherita = item(category("Pizzas"), "Margherita", ItemType.FOOD, 1800);
+		long colaItem = item(category("Drinks"), "Cola", 450);
+		long margherita = item(category("Pizzas"), "Margherita", 1800);
 		order = sendOrder(anna, "12", line(colaItem, 2), line(margherita, 1));
 		cola = lineId(order, "Cola");
 		pizza = lineId(order, "Margherita");
@@ -48,7 +47,6 @@ class CancelAndVoidTest extends OrderTestSupport {
 
 		assertThat(printing.cancellations).singleElement().satisfies(line -> {
 			assertThat(line.name()).isEqualTo("Margherita");
-			assertThat(line.type()).isEqualTo(ItemType.FOOD);
 			assertThat(line.cancelReason()).isEqualTo("guest changed mind");
 		});
 	}

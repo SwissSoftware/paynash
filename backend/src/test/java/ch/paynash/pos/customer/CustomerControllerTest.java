@@ -283,16 +283,16 @@ class CustomerControllerTest extends IntegrationTest {
 			.query(Long.class)
 			.single();
 		long item = jdbc.sql("""
-				INSERT INTO menu_item (category_id, name, type, price_rappen) VALUES (?, 'Facial', 'service', ?)
+				INSERT INTO menu_item (category_id, name, price_rappen) VALUES (?, 'Facial', ?)
 				RETURNING id""").params(category, total).query(Long.class).single();
 		long order = jdbc.sql("INSERT INTO orders (customer_id, sent_by, sent_at) VALUES (?, ?, now()) RETURNING id")
 			.params(customer, staffId)
 			.query(Long.class)
 			.single();
 		long line = jdbc.sql("""
-				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, type_snapshot, category_snapshot,
+				INSERT INTO order_line (order_id, menu_item_id, name_snapshot, category_snapshot,
 				                        unit_price_snapshot, qty)
-				VALUES (?, ?, 'Facial', 'service', 'Face', ?, 1) RETURNING id""")
+				VALUES (?, ?, 'Facial', 'Face', ?, 1) RETURNING id""")
 			.params(order, item, total)
 			.query(Long.class)
 			.single();
