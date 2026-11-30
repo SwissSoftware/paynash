@@ -94,7 +94,7 @@ class PermissionTest extends IntegrationTest {
 		String admin = login("boss", "1111");
 		settingsService.applyTemplate(Template.SALON);
 
-		for (String path : new String[] { "/tables", "/admin/tables" }) {
+		for (String path : new String[] { "/tables", "/admin/tables", "/table-groups", "/admin/table-groups" }) {
 			mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer(admin)))
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("feature_disabled"));

@@ -33,19 +33,29 @@ public class TableAdminController {
 		this.service = service;
 	}
 
-	public record AdminTableView(long id, String number, String name, boolean active) {
+	/** {@code groupId} is null for ungrouped tables. */
+	public record AdminTableView(long id, String number, String name, boolean active, Long groupId) {
 
 		static AdminTableView of(DiningTable t) {
-			return new AdminTableView(t.id(), t.number(), t.name(), t.active());
+			return new AdminTableView(t.id(), t.number(), t.name(), t.active(), t.groupId());
 		}
 
 	}
 
-	/** {@code number} is validated and upper-cased by the service, the same way as order table labels. */
-	public record CreateTableRequest(String number, @Size(max = 60) String name, Boolean active) {
+	/**
+	 * {@code number} is validated and upper-cased by the service, the same way as order table labels. A missing or
+	 * null {@code groupId} means no group.
+	 */
+	public record CreateTableRequest(String number, @Size(max = 60) String name, Boolean active, Long groupId) {
 	}
 
-	public record UpdateTableRequest(String number, @Size(max = 60) String name, @NotNull Boolean active) {
+	/** A missing or null {@code groupId} removes the table from its group. */
+	public record UpdateTableRequest(String number, @Size(max = 60) String name, @NotNull Boolean active,
+			Long groupId) {
+	}
+
+	/** The tables to delete; must not be empty. */
+	public record DeleteTablesRequest(List<Long> ids) {
 	}
 
 	@GetMapping
@@ -58,14 +68,14 @@ public class TableAdminController {
 	@ResponseStatus(HttpStatus.CREATED)
 	@Operation(summary = "Create a table")
 	public AdminTableView create(@Valid @RequestBody CreateTableRequest r) {
-		return AdminTableView.of(service.create(r.number(), r.name(), r.active() == null || r.active()));
+		return AdminTableView.of(service.create(r.number(), r.name(), r.active() == null || r.active(), r.groupId()));
 	}
 
 	@PutMapping("/{id}")
 	@Operation(summary = "Edit, deactivate, or reactivate a table",
 			description = "Orders already sent keep the number they were sent with.")
 	public AdminTableView update(@PathVariable long id, @Valid @RequestBody UpdateTableRequest r) {
-		return AdminTableView.of(service.update(id, r.number(), r.name(), r.active()));
+		return AdminTableView.of(service.update(id, r.number(), r.name(), r.active(), r.groupId()));
 	}
 
 	@DeleteMapping("/{id}")
@@ -73,6 +83,15 @@ public class TableAdminController {
 	@Operation(summary = "Delete a table", description = "Orders already sent keep their table number.")
 	public void delete(@PathVariable long id) {
 		service.delete(id);
+	}
+
+	@PostMapping("/delete")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Operation(summary = "Delete several tables",
+			description = "Deletes all given tables or none. Ids that do not exist are skipped. Orders already sent keep "
+					+ "their table number.")
+	public void deleteMany(@RequestBody DeleteTablesRequest r) {
+		service.deleteMany(r.ids());
 	}
 
 }

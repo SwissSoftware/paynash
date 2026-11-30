@@ -13,7 +13,7 @@ void main() {
     await app.login('anna', '4711');
 
     expect(app.currentUser('Anna'), findsOneWidget);
-    expect(find.byKey(const Key('table-input')), findsOneWidget);
+    expect(find.byKey(const Key('table-line')), findsOneWidget);
     expect(find.text('Staff'), findsNothing);
     expect(app.tokens.token, isNotNull);
   });

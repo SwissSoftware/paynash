@@ -11,4 +11,4 @@
 
 ## 3. Integration check
 
-- [ ] 3.1 Run the full backend suite (`./mvnw verify` in `backend/` with JDK 21) and verify it is green. Then restart the local backend, trigger a test print for the printer at 192.168.1.115 in the admin UI and print a receipt, and verify both come out of the printer.
+- [x] 3.1 Run the full backend suite (`./mvnw verify` in `backend/` with JDK 21) and verify it is green. Then restart the local backend, trigger a test print for the printer at 192.168.1.115 in the admin UI and print a receipt, and verify both come out of the printer.

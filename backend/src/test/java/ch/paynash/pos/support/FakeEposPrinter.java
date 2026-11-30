@@ -46,6 +46,9 @@ public class FakeEposPrinter implements AutoCloseable {
 
 	private volatile boolean paperEnd;
 
+	/** ePOS-Print disabled: the ePOS path answers 404 like the real printer (add-printer-discovery). */
+	private volatile boolean eposOff;
+
 	private volatile Runnable onRequest = () -> {
 	};
 
@@ -67,6 +70,12 @@ public class FakeEposPrinter implements AutoCloseable {
 			headers.add(Map.copyOf(exchange.getRequestHeaders()));
 			// Like EPSON-HTTP/1.0: a request asking for a protocol switch (e.g. h2c) gets no answer at all.
 			if (exchange.getRequestHeaders().containsKey("Upgrade")) {
+				exchange.close();
+				return;
+			}
+			if (eposOff) {
+				exchange.getRequestBody().readAllBytes();
+				exchange.sendResponseHeaders(404, -1);
 				exchange.close();
 				return;
 			}
@@ -108,7 +117,21 @@ public class FakeEposPrinter implements AutoCloseable {
 				// The client gave up waiting.
 			}
 		});
+		// Epson's web configuration; its page names the printer model.
+		server.createContext("/", exchange -> {
+			byte[] page = "<html><head><title>EPSON TM-m30III</title></head></html>".getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().add("Content-Type", "text/html");
+			exchange.sendResponseHeaders(200, page.length);
+			try (OutputStream out = exchange.getResponseBody()) {
+				out.write(page);
+			}
+		});
 		server.start();
+	}
+
+	/** While on, the ePOS path answers 404 without server name, as when ePOS-Print is disabled. */
+	public void eposOff(boolean on) {
+		eposOff = on;
 	}
 
 	/** host:port, as entered in the printer configuration. */

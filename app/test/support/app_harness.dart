@@ -5,6 +5,7 @@ import 'package:paynash_pos/auth/session.dart';
 import 'package:paynash_pos/auth/token_store.dart';
 import 'package:paynash_pos/main.dart';
 import 'package:paynash_pos/station/station_devices.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';
 
@@ -30,7 +31,11 @@ class FakeStationDevices implements AlertSound, KeepAwake {
 }
 
 class AppHarness {
-  AppHarness(this.tester);
+  /// Starts with empty device storage (favorite table groups); it survives
+  /// [start] being called again, like an app restart.
+  AppHarness(this.tester) {
+    SharedPreferences.setMockInitialValues({});
+  }
 
   final WidgetTester tester;
   final backend = FakeBackend();

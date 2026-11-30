@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paynash_pos/orders/order_screen.dart';
 import 'package:paynash_pos/orders/polling.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_harness.dart';
+import 'support/fake_backend.dart';
+import 'support/table_picker.dart';
 
 class _Menu {
   late int drinks, cola, beer, pizza;
@@ -15,12 +18,14 @@ Future<(AppHarness, _Menu)> start(
   WidgetTester tester, {
   Size size = const Size(1280, 900),
   bool admin = false,
+  void Function(FakeBackend backend)? setup,
 }) async {
   final app = AppHarness(tester);
   final menu = _Menu();
   final b = app.backend;
   b.addStaff('anna', 'waiter', '4711', displayName: 'Anna');
   b.addStaff('boss', 'admin', '1111', displayName: 'Boss');
+  setup?.call(b);
   menu.drinks = b.addCategory('Drinks');
   menu.cola = b.addItem(menu.drinks, 'Cola', '4.50');
   menu.beer = b.addItem(menu.drinks, 'Beer', '6.00');
@@ -31,17 +36,14 @@ Future<(AppHarness, _Menu)> start(
   return (app, menu);
 }
 
-Future<void> enterTable(WidgetTester tester, String table) async {
-  await tester.enterText(find.byKey(const Key('table-input')), table);
-  await tester.pump();
-}
-
 Future<void> tapTile(WidgetTester tester, int itemId) async {
+  await closePicker(tester);
   await tester.tap(find.byKey(Key('menu-tile-$itemId')));
   await tester.pumpAndSettle();
 }
 
 Future<void> send(WidgetTester tester) async {
+  await closePicker(tester);
   await tester.tap(sendButton());
   await tester.pumpAndSettle();
 }
@@ -54,6 +56,71 @@ Future<void> openHistory(WidgetTester tester) async {
 Future<void> enterReason(WidgetTester tester, String reason) async {
   await tester.enterText(find.byKey(const Key('dialog-text')), reason);
   await tester.tap(find.byKey(const Key('dialog-submit')));
+  await tester.pumpAndSettle();
+}
+
+/// Table groups for the order screen: "Row 1" (1, 2), "Row 2" (3, 4),
+/// "Row 3" (31), "Terrace" (only the inactive T5), and the ungrouped T9.
+class _Rows {
+  late int row1, row2, row3, terrace;
+
+  void addTo(FakeBackend b) {
+    row1 = b.addTableGroup('Row 1');
+    row2 = b.addTableGroup('Row 2');
+    row3 = b.addTableGroup('Row 3');
+    terrace = b.addTableGroup('Terrace');
+    b
+      ..addTable('1', groupId: row1)
+      ..addTable('2', groupId: row1)
+      ..addTable('3', groupId: row2)
+      ..addTable('4', groupId: row2)
+      ..addTable('31', groupId: row3)
+      ..addTable('T5', groupId: terrace, active: false)
+      ..addTable('T9');
+  }
+}
+
+/// The user id of [username], for the favorite stored on the device.
+int userId(AppHarness app, String username) =>
+    app.backend.staff.firstWhere((s) => s.username == username).id;
+
+/// Anna's stored favorite; Anna is always the first staff member added.
+String annaFavoriteKey(FakeBackend b) =>
+    'favoriteTableGroup.${b.staff.firstWhere((s) => s.username == 'anna').id}';
+
+Finder groupTab(int? id) => find.byKey(Key(id == null ? 'table-group-all' : 'table-group-$id'));
+
+bool tabSelected(WidgetTester tester, int? id) =>
+    tester.widget<ChoiceChip>(groupTab(id)).selected;
+
+Finder tableChip(String number) => find.byKey(Key('table-chip-$number'));
+
+List<String> shownChips(WidgetTester tester) => [
+  for (final e in find
+      .byWidgetPredicate((w) => w is ChoiceChip && '${w.key}'.contains('table-chip-'))
+      .evaluate())
+    '${e.widget.key}'.replaceAll(RegExp(r"^\[<'table-chip-|'>\]$"), ''),
+];
+
+Future<int?> storedFavorite(AppHarness app, String username) async =>
+    (await SharedPreferences.getInstance()).getInt('favoriteTableGroup.${userId(app, username)}');
+
+/// Tabs are in the picker and scroll horizontally, so the picker is opened
+/// and the tab scrolled into view first.
+Future<void> selectTab(WidgetTester tester, int? id) async {
+  await openPicker(tester);
+  await tester.ensureVisible(groupTab(id));
+  await tester.pumpAndSettle();
+  await tester.tap(groupTab(id));
+  await tester.pumpAndSettle();
+}
+
+/// Marks the group as favorite with a long press on its tab.
+Future<void> favoriteTab(WidgetTester tester, int id) async {
+  await openPicker(tester);
+  await tester.ensureVisible(groupTab(id));
+  await tester.pumpAndSettle();
+  await tester.longPress(groupTab(id));
   await tester.pumpAndSettle();
 }
 
@@ -134,7 +201,8 @@ void main() {
       expect(lineOf(order, 'Margherita')['note'], 'extra spicy');
       expect(find.text('Order for table T12 sent'), findsOneWidget);
       expect(find.byKey(const Key('draft-line-0')), findsNothing);
-      expect(tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text, '');
+      expect(tableLineLabel(tester), 'Choose table');
+      expect(pickerOpen(), isFalse);
       expect(total(tester), 'CHF 0.00');
     });
 
@@ -156,12 +224,17 @@ void main() {
       await tapTile(tester, menu.cola);
 
       await send(tester);
-      expect(find.text('1 to 10 letters or digits'), findsOneWidget);
+      expect(pickerOpen(), isTrue);
+      expect(find.text('Choose a table'), findsWidgets);
 
+      // An invalid label keeps the picker open with the error.
       await enterTable(tester, 'T-1');
+      expect(pickerOpen(), isTrue);
       await send(tester);
-      expect(find.text('1 to 10 letters or digits'), findsOneWidget);
+      expect(pickerOpen(), isTrue);
+      expect(find.text('1 to 10 letters or digits'), findsWidgets);
       expect(app.backend.orders, isEmpty);
+      await closePicker(tester);
       expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
     });
 
@@ -356,6 +429,351 @@ void main() {
         tester.getSize(find.byType(GridView)).height,
         greaterThan(tester.getSize(find.byKey(const Key('order-panel'))).height),
       );
+    });
+  });
+
+  group('table groups', () {
+    testWidgets('selecting a group shows only its tables', (tester) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await openPicker(tester);
+
+      expect(tabSelected(tester, null), isTrue);
+      await selectTab(tester, rows.row2);
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+    });
+
+    testWidgets('"All" shows every active table, ungrouped ones included', (tester) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row1);
+      await selectTab(tester, null);
+
+      expect(shownChips(tester), ['1', '2', '3', '4', '31', 'T9']);
+    });
+
+    testWidgets('groups get tabs in admin order, a group without active tables none', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await openPicker(tester);
+
+      expect(groupTab(rows.row1), findsOneWidget);
+      expect(groupTab(rows.terrace), findsNothing);
+      final xs = [
+        for (final id in [null, rows.row1, rows.row2, rows.row3])
+          tester.getTopLeft(groupTab(id)).dx,
+      ];
+      expect(xs, orderedEquals([...xs]..sort()));
+    });
+
+    testWidgets('without groups the screen shows all tables without tabs', (tester) async {
+      await start(
+        tester,
+        setup: (b) => b
+          ..addTable('1')
+          ..addTable('2'),
+      );
+      await openPicker(tester);
+
+      expect(groupTab(null), findsNothing);
+      expect(find.byKey(const Key('table-group-favorite')), findsNothing);
+      expect(shownChips(tester), ['1', '2']);
+    });
+
+    testWidgets('the selected group stays after sending', (tester) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row1);
+      await selectTab(tester, rows.row2);
+
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await send(tester);
+
+      expect(app.backend.orders.single['tableLabel'], '3');
+      await openPicker(tester);
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+    });
+
+    testWidgets('opens on the stored favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(
+        tester,
+        setup: (b) {
+          rows.addTo(b);
+          SharedPreferences.setMockInitialValues({annaFavoriteKey(b): rows.row2});
+        },
+      );
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(shownChips(tester), ['3', '4']);
+      final star = tester.widget<IconButton>(find.byKey(const Key('table-group-favorite')));
+      expect((star.icon as Icon).icon, Icons.star);
+      expect(await storedFavorite(app, 'anna'), rows.row2);
+    });
+
+    testWidgets('the star sets the favorite, which applies on the next app start', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row3);
+      await tester.tap(find.byKey(const Key('table-group-favorite')));
+      await tester.pumpAndSettle();
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+
+      // App restart: the stored session logs Anna in again on a new screen.
+      await app.start();
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row3), isTrue);
+      expect(shownChips(tester), ['31']);
+    });
+
+    testWidgets('changing the favorite keeps the order being built', (tester) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row2);
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.pizza);
+
+      await favoriteTab(tester, rows.row3);
+
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+      expect(tabSelected(tester, rows.row3), isTrue);
+      expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
+      expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text,
+        '3',
+      );
+      await send(tester);
+      expect(app.backend.orders.single['tableLabel'], '3');
+      expect(app.backend.orders.single['lines'], hasLength(2));
+    });
+
+    testWidgets('selecting a tab keeps the favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row2);
+
+      await selectTab(tester, rows.row1);
+      await selectTab(tester, null);
+
+      expect(await storedFavorite(app, 'anna'), rows.row2);
+    });
+
+    testWidgets('each user opens on their own favorite', (tester) async {
+      final rows = _Rows();
+      final (app, _) = await start(
+        tester,
+        setup: (b) {
+          rows.addTo(b);
+          b.addStaff('ben', 'waiter', '2222', displayName: 'Ben');
+        },
+      );
+      await favoriteTab(tester, rows.row2);
+      await closePicker(tester);
+      await app.logout();
+
+      await app.login('ben', '2222');
+      await openPicker(tester);
+      expect(tabSelected(tester, null), isTrue);
+      await favoriteTab(tester, rows.row1);
+      await closePicker(tester);
+      await app.logout();
+
+      await app.login('anna', '4711');
+      await openPicker(tester);
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(await storedFavorite(app, 'ben'), rows.row1);
+    });
+
+    testWidgets('opens on "All" when the favorite was deleted or has no active tables', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      final (app, _) = await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row3);
+
+      // The only table of "Row 3" is deactivated: back to "All" on the next
+      // poll, also in the open picker.
+      app.backend.tables.firstWhere((t) => t['number'] == '31')['active'] = false;
+      await tester.pump(Polling.pollInterval);
+      await tester.pumpAndSettle();
+      expect(groupTab(rows.row3), findsNothing);
+      expect(tabSelected(tester, null), isTrue);
+
+      // The favorite is kept, but the next start opens on "All".
+      await app.start();
+      await openPicker(tester);
+      expect(tabSelected(tester, null), isTrue);
+      expect(await storedFavorite(app, 'anna'), rows.row3);
+
+      // A deleted favorite group also opens on "All".
+      await selectTab(tester, rows.row1);
+      await tester.tap(find.byKey(const Key('table-group-favorite')));
+      await tester.pumpAndSettle();
+      app.backend.tableGroups.removeWhere((g) => g['id'] == rows.row1);
+      for (final t in app.backend.tables.where((t) => t['groupId'] == rows.row1)) {
+        t['groupId'] = null;
+      }
+      await app.start();
+      await openPicker(tester);
+      expect(groupTab(rows.row1), findsNothing);
+      expect(tabSelected(tester, null), isTrue);
+    });
+
+    for (final (name, size) in [
+      ('phone', const Size(400, 800)),
+      ('tablet', const Size(1280, 900)),
+    ]) {
+      testWidgets('on a $name the field in the picker is narrow and a typed table of another group is sent', (
+        tester,
+      ) async {
+        final rows = _Rows();
+        final (app, menu) = await start(tester, size: size, setup: rows.addTo);
+        await selectTab(tester, rows.row1);
+
+        expect(tester.getSize(find.byKey(const Key('table-input'))).width, 110);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('table-input')),
+            matching: find.byIcon(Icons.table_restaurant),
+          ),
+          findsNothing,
+        );
+        // The tabs sit above the field in the picker.
+        expect(
+          tester.getCenter(groupTab(rows.row1)).dy,
+          lessThan(tester.getCenter(find.byKey(const Key('table-input'))).dy),
+        );
+
+        await enterTable(tester, '31');
+        expect(pickerOpen(), isFalse);
+        expect(tableLineLabel(tester), 'Table 31 · Row 3');
+        await tapTile(tester, menu.cola);
+        await send(tester);
+
+        expect(app.backend.orders.single['tableLabel'], '31');
+        await openPicker(tester);
+        expect(tabSelected(tester, rows.row1), isTrue);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('on a $name a chosen table leaves only the table line', (tester) async {
+        final rows = _Rows();
+        await start(tester, size: size, setup: rows.addTo);
+        expect(tableLineLabel(tester), 'Choose table');
+        expect(shownChips(tester), isEmpty);
+
+        await selectTab(tester, rows.row2);
+        await tester.tap(tableChip('3'));
+        await tester.pumpAndSettle();
+
+        expect(pickerOpen(), isFalse);
+        expect(tableLineLabel(tester), 'Table 3 · Row 2');
+        expect(shownChips(tester), isEmpty);
+        expect(groupTab(null), findsNothing);
+        expect(find.byKey(const Key('table-input')), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('changing the table keeps the order being built', (tester) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row2);
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.pizza);
+
+      await tester.tap(tableLine());
+      await tester.pumpAndSettle();
+      await selectTab(tester, null);
+      await tester.tap(tableChip('T9'));
+      await tester.pumpAndSettle();
+
+      expect(tableLineLabel(tester), 'Table T9');
+      expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
+      await send(tester);
+      expect(app.backend.orders.single['tableLabel'], 'T9');
+      expect(app.backend.orders.single['lines'], hasLength(2));
+    });
+
+    testWidgets('the selected group and the favorite stay when the picker is closed and reopened', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row1);
+      await selectTab(tester, rows.row2);
+
+      await closePicker(tester);
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(find.descendant(of: groupTab(rows.row1), matching: find.byIcon(Icons.star)),
+          findsOneWidget);
+    });
+
+    testWidgets('the open picker shows tables added meanwhile', (tester) async {
+      final (app, _) = await start(tester, setup: (b) => b.addTable('1'));
+      await openPicker(tester);
+      expect(shownChips(tester), ['1']);
+
+      app.backend.addTable('2');
+      await tester.pump(Polling.pollInterval);
+      await tester.pumpAndSettle();
+
+      expect(shownChips(tester), ['1', '2']);
+    });
+
+    testWidgets('the picker closes when the session ends while it is open', (tester) async {
+      final (app, _) = await start(tester, setup: (b) => b.addTable('1'));
+      await openPicker(tester);
+
+      app.backend.expireAllSessions();
+      await tester.pump(Polling.pollInterval);
+      await tester.pumpAndSettle();
+
+      expect(app.loginScreen, findsOneWidget);
+      expect(pickerOpen(), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('products can be added first; sending without a table opens the picker', (
+      tester,
+    ) async {
+      final rows = _Rows();
+      final (app, menu) = await start(tester, setup: rows.addTo);
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+      expect(pickerOpen(), isFalse);
+      expect(tableLineLabel(tester), 'Choose table');
+
+      await tester.tap(sendButton());
+      await tester.pumpAndSettle();
+
+      expect(pickerOpen(), isTrue);
+      expect(app.backend.orders, isEmpty);
+      expect(find.byKey(const Key('table-line-error')), findsOneWidget);
+      await tester.tap(tableChip('4'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('table-line-error')), findsNothing);
+      expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
+
+      await send(tester);
+      expect(app.backend.orders.single['tableLabel'], '4');
+      expect(pickerOpen(), isFalse);
+      expect(tableLineLabel(tester), 'Choose table');
     });
   });
 

@@ -48,6 +48,12 @@ public abstract class IntegrationTest {
 			return new RecordingTicketPrinting(printJobs);
 		}
 
+		@Bean
+		@Primary
+		FakeDiscoveryTargets fakeDiscoveryTargets() {
+			return new FakeDiscoveryTargets();
+		}
+
 	}
 
 	@Autowired
@@ -71,6 +77,9 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected SettingsService settingsService;
 
+	@Autowired
+	protected FakeDiscoveryTargets discoveryTargets;
+
 	@BeforeEach
 	void resetState() {
 		jdbc.sql("DELETE FROM idempotency_key").update();
@@ -93,12 +102,14 @@ public abstract class IntegrationTest {
 				    account_holder = NULL, vat_enabled = FALSE, vat_uid = NULL""").update();
 		settingsService.clearCache();
 		jdbc.sql("DELETE FROM dining_table").update();
+		jdbc.sql("DELETE FROM table_group").update();
 		jdbc.sql("DELETE FROM menu_item").update();
 		jdbc.sql("DELETE FROM category").update();
 		jdbc.sql("DELETE FROM session").update();
 		jdbc.sql("DELETE FROM staff").update();
 		clock.reset();
 		printing.reset();
+		discoveryTargets.reset();
 	}
 
 	protected long createStaff(String username, Role role, String pin) {

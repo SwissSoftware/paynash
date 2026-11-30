@@ -13,6 +13,7 @@ import '../menu/menu_models.dart';
 import 'order_api.dart';
 import 'order_models.dart';
 import 'polling.dart';
+import 'table_group_prefs.dart';
 import 'text_dialog.dart';
 
 final _tableLabel = RegExp(r'^[A-Za-z0-9]{1,10}$');
@@ -32,6 +33,13 @@ const sendMaybeFailedMessage =
 /// counter sale. With [invoiceApi] set (invoices on) and a customer, the main
 /// button sends the order and issues its invoice in two steps, each with its
 /// own idempotency key (spec invoicing, "Confirm and invoice in one step").
+///
+/// The chosen table is shown in one line; the table picker (group tabs,
+/// favorite star, entry field, chips) opens in a bottom sheet from that line,
+/// so the menu keeps the space (change add-table-groups, design D9). With
+/// table groups, tabs filter the chips by group; the picker opens on the
+/// waiter's favorite group from [groupPrefs] (design D5). A typed table is
+/// still matched against all tables.
 class OrderScreen extends StatefulWidget {
   const OrderScreen({
     super.key,
@@ -39,6 +47,7 @@ class OrderScreen extends StatefulWidget {
     required this.menuApi,
     required this.tablesApi,
     this.tables = true,
+    this.groupPrefs,
     this.customerApi,
     this.invoiceApi,
     this.sendTerm = 'Send',
@@ -50,6 +59,9 @@ class OrderScreen extends StatefulWidget {
 
   /// Whether orders belong to a table (feature `tables`).
   final bool tables;
+
+  /// The logged-in user's favorite table group on this device.
+  final TableGroupPrefs? groupPrefs;
   final CustomerApi? customerApi;
   final InvoiceApi? invoiceApi;
 
@@ -64,11 +76,28 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
   final _table = TextEditingController();
   final _lines = <DraftLine>[];
 
+  /// Bumped on every state change, so an open table picker sheet shows the
+  /// current tables, groups, and favorite (design D9).
+  final _changes = ValueNotifier(0);
+  bool _pickerOpen = false;
+
+  /// The open picker sheet, closed when this screen goes away (for example
+  /// when the session ends while the picker is open).
+  Route<void>? _pickerRoute;
+
   /// Phone layout: the lines list can be shorter than the draft, so a newly
   /// added line is scrolled into view.
   final _linesScroll = ScrollController();
   List<MenuCategoryData>? _menu;
   List<TableData> _tables = const [];
+  List<TableGroupData> _groups = const [];
+
+  /// The selected group tab; null is "All". Screen state only: sending does
+  /// not change it (design D5).
+  int? _selectedGroupId;
+  int? _favoriteGroupId;
+  bool _favoriteLoaded = false;
+  bool _tablesLoaded = false;
   String? _error;
   String? _tableError;
 
@@ -102,10 +131,71 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
   void initState() {
     super.initState();
     poll();
+    _loadFavorite();
+  }
+
+  /// A new screen (app start or login) opens on the stored favorite.
+  Future<void> _loadFavorite() async {
+    int? favorite;
+    try {
+      favorite = await widget.groupPrefs?.loadFavorite();
+    } on Exception {
+      favorite = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _favoriteGroupId = favorite;
+      _selectedGroupId = favorite;
+      _favoriteLoaded = true;
+      _dropHiddenGroup();
+    });
+  }
+
+  /// Groups with at least one active table, in admin order; only these get a tab.
+  List<TableGroupData> get _shownGroups => [
+    for (final g in _groups)
+      if (_tables.any((t) => t.groupId == g.id)) g,
+  ];
+
+  /// Falls back to "All" when the selected group is no longer shown. The
+  /// stored favorite stays, so it applies again if the group comes back.
+  void _dropHiddenGroup() {
+    if (!_favoriteLoaded || !_tablesLoaded) return;
+    final selected = _selectedGroupId;
+    if (selected != null && !_shownGroups.any((g) => g.id == selected)) _selectedGroupId = null;
+  }
+
+  void _selectGroup(int? groupId) => setState(() => _selectedGroupId = groupId);
+
+  /// Saves [groupId] as favorite and selects it, without touching the draft.
+  void _setFavorite(int groupId) {
+    setState(() {
+      _favoriteGroupId = groupId;
+      _selectedGroupId = groupId;
+    });
+    widget.groupPrefs?.saveFavorite(groupId);
+  }
+
+  /// The open table picker shows the polled tables (design D9).
+  @override
+  bool get pollWhileCovered => _pickerOpen;
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
   }
 
   @override
   void dispose() {
+    final route = _pickerRoute;
+    if (route != null && route.isActive) {
+      // The tree is locked during dispose; close the sheet right after.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+    _changes.dispose();
     _table.dispose();
     _linesScroll.dispose();
     super.dispose();
@@ -119,10 +209,16 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
       final menu = await widget.menuApi.load();
       // No table list while tables are off (spec business-features).
       final tables = widget.tables ? await widget.tablesApi.active() : const <TableData>[];
+      final groups = widget.tables
+          ? await widget.tablesApi.groups()
+          : const <TableGroupData>[];
       if (mounted) {
         setState(() {
           _menu = menu;
           _tables = tables;
+          _groups = groups;
+          _tablesLoaded = true;
+          _dropHiddenGroup();
           _offline = false;
           _error = null;
         });
@@ -171,6 +267,63 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
     });
   }
 
+  /// Opens the table picker sheet. Picking a chip or confirming a typed label
+  /// closes it; all state stays in this screen (design D9).
+  Future<void> _openPicker() async {
+    if (_pickerOpen || !mounted) return;
+    _pickerOpen = true;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+      builder: (sheetContext) => ValueListenableBuilder(
+        valueListenable: _changes,
+        builder: (context, _, _) {
+          // This screen is gone; the sheet is being closed (see dispose).
+          if (!mounted) return const SizedBox.shrink();
+          _pickerRoute = ModalRoute.of(sheetContext);
+          void close() => Navigator.of(sheetContext).pop();
+          final groups = _shownGroups;
+          final selectedGroup = groups.any((g) => g.id == _selectedGroupId) ? _selectedGroupId : null;
+          return _TableSheet(
+            table: _table,
+            tableError: _tableError,
+            enabled: !_sending,
+            tables: selectedGroup == null
+                ? _tables
+                : [
+                    for (final t in _tables)
+                      if (t.groupId == selectedGroup) t,
+                  ],
+            groups: groups,
+            selectedGroupId: selectedGroup,
+            favoriteGroupId: _favoriteGroupId,
+            onSelectGroup: _selectGroup,
+            onFavoriteGroup: _setFavorite,
+            onPick: (t) {
+              _pickTable(t);
+              close();
+            },
+            // A different table is a different order, like a changed line.
+            onChanged: () => _edit(() {}),
+            onSubmitted: () {
+              if (_tableLabel.hasMatch(_table.text.trim())) {
+                setState(() => _tableError = null);
+                close();
+              } else {
+                setState(() => _tableError = '1 to 10 letters or digits');
+              }
+            },
+          );
+        },
+      ),
+    );
+    _pickerOpen = false;
+    _pickerRoute = null;
+  }
+
   Future<void> _editNote(DraftLine line) async {
     final note = await showDialog<String>(
       context: context,
@@ -205,8 +358,9 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
     final customer = _customer;
     var valid = true;
     if (widget.tables && !_tableLabel.hasMatch(table)) {
-      setState(() => _tableError = '1 to 10 letters or digits');
+      setState(() => _tableError = table.isEmpty ? 'Choose a table' : '1 to 10 letters or digits');
       valid = false;
+      _openPicker();
     }
     if (_customerRequired && customer == null) {
       setState(() => _customerError = 'Choose a customer');
@@ -337,12 +491,15 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
         compact: !wide,
         maxLinesHeight: maxLinesHeight,
         linesScroll: _linesScroll,
-        showTable: widget.tables,
-        table: _table,
-        tables: _tables,
-        onPickTable: _pickTable,
-        // A different table is a different order, like a changed line.
-        onTableChanged: () => _edit(() {}),
+        tableLine: widget.tables
+            ? _TableLine(
+                table: _table,
+                tables: _tables,
+                groups: _groups,
+                error: _tableError,
+                onTap: _sending ? null : _openPicker,
+              )
+            : null,
         customer: _withCustomers
             ? _CustomerField(
                 customer: _customer,
@@ -356,7 +513,6 @@ class _OrderScreenState extends State<OrderScreen> with Polling {
         invoiceOnSend: _invoiceOnSend,
         // The other choice next to the main button: send only, or send and invoice.
         onSecondary: _invoicing ? () => _send(invoice: !_invoiceOnSend) : null,
-        tableError: _tableError,
         sendError: _sendError,
         lines: _lines,
         offline: _offline,
@@ -402,11 +558,7 @@ class _DraftPanel extends StatelessWidget {
     required this.compact,
     this.maxLinesHeight,
     required this.linesScroll,
-    required this.table,
-    required this.tables,
-    required this.onPickTable,
-    required this.onTableChanged,
-    required this.tableError,
+    this.tableLine,
     required this.sendError,
     required this.lines,
     required this.offline,
@@ -415,15 +567,14 @@ class _DraftPanel extends StatelessWidget {
     required this.onQty,
     required this.onRemove,
     required this.onNote,
-    required this.showTable,
     required this.sendTerm,
     required this.invoiceOnSend,
     this.customer,
     this.onSecondary,
   });
 
-  /// Whether the order needs a table (feature `tables`).
-  final bool showTable;
+  /// While tables are on: the chosen table, opening the picker on tap.
+  final Widget? tableLine;
 
   /// While customers are on: picks the order's customer.
   final Widget? customer;
@@ -438,18 +589,12 @@ class _DraftPanel extends StatelessWidget {
   /// invoices, otherwise "send and invoice".
   final VoidCallback? onSecondary;
 
-  /// Phone layout: the panel only takes the height it needs, and the table
-  /// field and the table chips share one row.
+  /// Phone layout: the panel only takes the height it needs.
   final bool compact;
 
   /// Phone layout: the lines list scrolls beyond this height.
   final double? maxLinesHeight;
   final ScrollController linesScroll;
-  final TextEditingController table;
-  final List<TableData> tables;
-  final void Function(TableData table) onPickTable;
-  final VoidCallback onTableChanged;
-  final String? tableError;
   final String? sendError;
   final List<DraftLine> lines;
   final bool offline;
@@ -464,28 +609,6 @@ class _DraftPanel extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final total = lines.fold(0, (sum, l) => sum + l.totalRappen);
     final count = lines.fold(0, (sum, l) => sum + l.qty);
-    final tableField = TextField(
-      key: const Key('table-input'),
-      controller: table,
-      enabled: !sending,
-      onChanged: (_) => onTableChanged(),
-      decoration: InputDecoration(
-        labelText: 'Table',
-        errorText: tableError,
-        prefixIcon: compact ? null : const Icon(Icons.table_restaurant),
-        border: const OutlineInputBorder(),
-      ),
-      textCapitalization: TextCapitalization.characters,
-      inputFormatters: [LengthLimitingTextInputFormatter(10)],
-    );
-    final picker = !showTable || tables.isEmpty
-        ? null
-        : _TablePicker(
-            tables: tables,
-            selected: table,
-            singleRow: compact,
-            onPick: sending ? null : onPickTable,
-          );
     final tiles = [
       for (final (i, line) in lines.indexed)
         _DraftLineTile(
@@ -505,24 +628,8 @@ class _DraftPanel extends StatelessWidget {
       children: [
         if (customer != null)
           Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: customer),
-        if (!showTable)
-          const SizedBox.shrink()
-        else if (compact && picker != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 0, 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 110, child: tableField),
-                const SizedBox(width: 8),
-                Expanded(child: picker),
-              ],
-            ),
-          )
-        else ...[
-          ?picker,
-          Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: tableField),
-        ],
+        if (tableLine != null)
+          Padding(padding: const EdgeInsets.fromLTRB(8, 4, 8, 0), child: tableLine),
         if (!compact)
           Expanded(
             child: lines.isEmpty
@@ -600,22 +707,166 @@ class _DraftPanel extends StatelessWidget {
   }
 }
 
-/// The configured tables as chips. The table field stays as the fallback;
-/// typing a table's number selects its chip as well. Many tables scroll
-/// instead of pushing the order lines and the send button off the screen.
-class _TablePicker extends StatelessWidget {
-  const _TablePicker({
+/// The chosen table in one line: number, name, and group, or a prompt to
+/// choose one. Tapping it opens the table picker sheet (design D6).
+class _TableLine extends StatelessWidget {
+  const _TableLine({
+    required this.table,
     required this.tables,
-    required this.selected,
-    required this.singleRow,
-    required this.onPick,
+    required this.groups,
+    required this.error,
+    required this.onTap,
   });
+
+  final TextEditingController table;
+
+  /// All active tables, to show the name and group of a typed number too.
+  final List<TableData> tables;
+  final List<TableGroupData> groups;
+  final String? error;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ValueListenableBuilder(
+      valueListenable: table,
+      builder: (context, value, _) {
+        final number = value.text.trim().toUpperCase();
+        TableData? match;
+        for (final t in tables) {
+          if (t.number == number) match = t;
+        }
+        String? group;
+        for (final g in groups) {
+          if (g.id == match?.groupId) group = g.name;
+        }
+        final label = number.isEmpty
+            ? 'Choose table'
+            : [
+                'Table $number',
+                ?match?.name,
+                ?group,
+              ].join(' · ');
+        return ListTile(
+          key: const Key('table-line'),
+          dense: true,
+          leading: Icon(Icons.table_restaurant_outlined,
+              color: error != null ? theme.colorScheme.error : null),
+          title: Text(label,
+              key: const Key('table-line-label'),
+              style: number.isEmpty
+                  ? theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)
+                  : theme.textTheme.titleMedium),
+          subtitle: error == null
+              ? null
+              : Text(error!,
+                  key: const Key('table-line-error'),
+                  style: TextStyle(color: theme.colorScheme.error)),
+          trailing: Text(number.isEmpty ? '' : 'Change',
+              style: TextStyle(color: theme.colorScheme.primary)),
+          onTap: onTap,
+        );
+      },
+    );
+  }
+}
+
+/// The table picker in the bottom sheet: group tabs with the favorite star,
+/// the narrow entry field, and the chips of the selected group (design D6, D9).
+class _TableSheet extends StatelessWidget {
+  const _TableSheet({
+    required this.table,
+    required this.tableError,
+    required this.enabled,
+    required this.tables,
+    required this.groups,
+    required this.selectedGroupId,
+    required this.favoriteGroupId,
+    required this.onSelectGroup,
+    required this.onFavoriteGroup,
+    required this.onPick,
+    required this.onChanged,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController table;
+  final String? tableError;
+  final bool enabled;
+
+  /// The tables of the selected group, or all active tables.
+  final List<TableData> tables;
+
+  /// The groups that get a tab; empty means no tabs.
+  final List<TableGroupData> groups;
+  final int? selectedGroupId;
+  final int? favoriteGroupId;
+  final void Function(int? groupId) onSelectGroup;
+  final void Function(int groupId) onFavoriteGroup;
+  final void Function(TableData table) onPick;
+  final VoidCallback onChanged;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      key: const Key('table-sheet'),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (groups.isNotEmpty) ...[
+            _GroupTabs(
+              groups: groups,
+              selectedId: selectedGroupId,
+              favoriteId: favoriteGroupId,
+              onSelect: onSelectGroup,
+              onFavorite: onFavoriteGroup,
+            ),
+            const SizedBox(height: 12),
+          ],
+          // Narrow, sized for 10 characters (design D6).
+          SizedBox(
+            width: 110,
+            child: TextField(
+              key: const Key('table-input'),
+              controller: table,
+              enabled: enabled,
+              onChanged: (_) => onChanged(),
+              onSubmitted: (_) => onSubmitted(),
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Table',
+                errorText: tableError,
+                errorMaxLines: 3,
+                border: const OutlineInputBorder(),
+              ),
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [LengthLimitingTextInputFormatter(10)],
+            ),
+          ),
+          if (tables.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: _TableChips(tables: tables, selected: table, onPick: enabled ? onPick : null),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The configured tables as chips. Typing a table's number selects its chip
+/// as well.
+class _TableChips extends StatelessWidget {
+  const _TableChips({required this.tables, required this.selected, required this.onPick});
 
   final List<TableData> tables;
   final TextEditingController selected;
-
-  /// One horizontally scrolling row (phone) instead of wrapping rows.
-  final bool singleRow;
   final void Function(TableData table)? onPick;
 
   @override
@@ -625,37 +876,92 @@ class _TablePicker extends StatelessWidget {
       valueListenable: selected,
       builder: (context, value, _) {
         final current = value.text.trim().toUpperCase();
-        final chips = [
-          for (final t in tables)
-            ChoiceChip(
-              key: Key('table-chip-${t.number}'),
-              selected: t.number == current,
-              showCheckmark: false,
-              onSelected: onPick == null ? null : (_) => onPick!(t),
-              label: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(t.number, style: text.titleMedium),
-                  if (t.name != null) Text(t.name!, style: text.labelSmall),
-                ],
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in tables)
+              ChoiceChip(
+                key: Key('table-chip-${t.number}'),
+                selected: t.number == current,
+                showCheckmark: false,
+                onSelected: onPick == null ? null : (_) => onPick!(t),
+                label: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(t.number, style: text.titleMedium),
+                    if (t.name != null) Text(t.name!, style: text.labelSmall),
+                  ],
+                ),
               ),
-            ),
-        ];
-        if (singleRow) {
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(spacing: 8, children: chips),
-          );
-        }
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 150),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: Wrap(spacing: 8, runSpacing: 8, children: chips),
-          ),
+          ],
         );
       },
+    );
+  }
+}
+
+/// "All" plus a tab per group, and the star that marks the selected group as
+/// the waiter's favorite. A long press on a tab makes it the favorite as well.
+class _GroupTabs extends StatelessWidget {
+  const _GroupTabs({
+    required this.groups,
+    required this.selectedId,
+    required this.favoriteId,
+    required this.onSelect,
+    required this.onFavorite,
+  });
+
+  final List<TableGroupData> groups;
+
+  /// Null is "All".
+  final int? selectedId;
+  final int? favoriteId;
+  final void Function(int? groupId) onSelect;
+  final void Function(int groupId) onFavorite;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = selectedId;
+    final isFavorite = selected != null && selected == favoriteId;
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const Key('table-group-all'),
+                  label: const Text('All'),
+                  selected: selected == null,
+                  showCheckmark: false,
+                  onSelected: (_) => onSelect(null),
+                ),
+                for (final g in groups)
+                  GestureDetector(
+                    onLongPress: () => onFavorite(g.id),
+                    child: ChoiceChip(
+                      key: Key('table-group-${g.id}'),
+                      label: Text(g.name),
+                      avatar: g.id == favoriteId ? const Icon(Icons.star, size: 18) : null,
+                      selected: selected == g.id,
+                      showCheckmark: false,
+                      onSelected: (_) => onSelect(g.id),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        IconButton(
+          key: const Key('table-group-favorite'),
+          tooltip: isFavorite ? 'Favorite group' : 'Make this group my favorite',
+          icon: Icon(isFavorite ? Icons.star : Icons.star_border),
+          onPressed: selected == null || isFavorite ? null : () => onFavorite(selected),
+        ),
+      ],
     );
   }
 }

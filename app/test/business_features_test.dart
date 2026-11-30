@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/table_picker.dart';
 
 /// Order screen and printer screen per business template (change
 /// configurable-business-features; specs order-taking, ticket-printing).
@@ -53,6 +54,7 @@ void main() {
   testWidgets('counter sale needs neither table nor customer', (tester) async {
     final (app, croissant, _) = await start(tester, 'counter');
     expect(find.byKey(const Key('table-input')), findsNothing);
+    expect(tableLine(), findsNothing);
     expect(find.byKey(const Key('order-customer')), findsNothing);
 
     await tester.tap(find.byKey(Key('menu-tile-$croissant')));
@@ -71,7 +73,7 @@ void main() {
   testWidgets('restaurant sends a table order without customer', (tester) async {
     final (app, croissant, _) = await start(tester, 'restaurant');
     expect(find.text('Customer (optional)'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('table-input')), '12');
+    await enterTable(tester, '12');
     await tester.tap(find.byKey(Key('menu-tile-$croissant')));
     await tester.pump();
     expect(sendLabel(tester), 'Send (1)');
@@ -87,7 +89,7 @@ void main() {
     final (app, croissant, laura) = await start(tester, 'restaurant');
     app.backend.salon.useSalon();
     app.backend.salon.useTemplate('restaurant');
-    await tester.enterText(find.byKey(const Key('table-input')), '12');
+    await enterTable(tester, '12');
     await pickCustomer(tester, laura);
     await tester.tap(find.byKey(Key('menu-tile-$croissant')));
     await tester.pump();
@@ -148,7 +150,7 @@ void main() {
 
     testWidgets('a table order is invoiced later from the history', (tester) async {
       final (app, croissant, _) = await start(tester, 'event', invoices: true);
-      await tester.enterText(find.byKey(const Key('table-input')), '7');
+      await enterTable(tester, '7');
       await tester.tap(find.byKey(Key('menu-tile-$croissant')));
       await tester.pump();
       expect(sendLabel(tester), 'Send (1)');

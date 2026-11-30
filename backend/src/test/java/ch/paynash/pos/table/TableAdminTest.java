@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.jayway.jsonpath.JsonPath;
 
 import ch.paynash.pos.order.OrderRepository;
+import ch.paynash.pos.settings.Template;
 import ch.paynash.pos.support.IntegrationTest;
 
 class TableAdminTest extends IntegrationTest {
@@ -109,6 +110,47 @@ class TableAdminTest extends IntegrationTest {
 	}
 
 	@Test
+	void deleteSeveralKeepsTheOthersAndSentOrders() throws Exception {
+		long three = id(create("3", null));
+		long seven = id(create("7", null));
+		long t1 = id(create("T1", null));
+		create("5", null);
+		sentOrder("7");
+		deleteMany("[" + three + "," + seven + "," + t1 + "]").andExpect(status().isNoContent());
+		as(admin, get("/admin/tables")).andExpect(jsonPath("$[*].number", contains("5")));
+		waiterList().andExpect(jsonPath("$[*].number", contains("5")));
+		as(admin, get("/orders")).andExpect(jsonPath("$[0].tableLabel").value("7"));
+	}
+
+	@Test
+	void deleteSeveralSkipsTablesThatNoLongerExist() throws Exception {
+		long three = id(create("3", null));
+		long seven = id(create("7", null));
+		as(admin, delete("/admin/tables/" + seven)).andExpect(status().isNoContent());
+		deleteMany("[" + three + "," + seven + ",999]").andExpect(status().isNoContent());
+		assertThat(count()).isZero();
+	}
+
+	@Test
+	void deleteSeveralNeedsAtLeastOneTable() throws Exception {
+		create("3", null);
+		deleteMany("[]").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.ids").exists());
+		as(admin, post("/admin/tables/delete").contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.ids").exists());
+		assertThat(count()).isEqualTo(1);
+	}
+
+	@Test
+	void deleteSeveralIsBlockedWhileTablesAreOff() throws Exception {
+		long three = id(create("3", null));
+		settingsService.applyTemplate(Template.SALON);
+		deleteMany("[" + three + "]").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("feature_disabled"));
+		assertThat(count()).isEqualTo(1);
+	}
+
+	@Test
 	void unknownTableIsNotFound() throws Exception {
 		as(admin, delete("/admin/tables/999")).andExpect(status().isNotFound());
 		update(999, "1", null, true).andExpect(status().isNotFound());
@@ -138,12 +180,16 @@ class TableAdminTest extends IntegrationTest {
 		as(waiter, put("/admin/tables/" + id).contentType(MediaType.APPLICATION_JSON)
 			.content(json("number", "3", "active", true))).andExpect(status().isForbidden());
 		as(waiter, delete("/admin/tables/" + id)).andExpect(status().isForbidden());
+		as(waiter, post("/admin/tables/delete").contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[" + id + "]}"))
+			.andExpect(status().isForbidden());
 		assertThat(jdbc.sql("SELECT number FROM dining_table").query(String.class).list()).containsExactly("1");
 	}
 
 	@Test
 	void listNeedsASession() throws Exception {
 		mvc.perform(get("/tables")).andExpect(status().isUnauthorized());
+		mvc.perform(post("/admin/tables/delete").contentType(MediaType.APPLICATION_JSON).content("{\"ids\":[1]}"))
+			.andExpect(status().isUnauthorized());
 	}
 
 	// --- helpers
@@ -159,6 +205,11 @@ class TableAdminTest extends IntegrationTest {
 	private ResultActions update(long id, String number, String name, boolean active) throws Exception {
 		return as(admin,
 				put("/admin/tables/" + id).contentType(MediaType.APPLICATION_JSON).content(body(number, name, active)));
+	}
+
+	private ResultActions deleteMany(String ids) throws Exception {
+		return as(admin,
+				post("/admin/tables/delete").contentType(MediaType.APPLICATION_JSON).content("{\"ids\":" + ids + "}"));
 	}
 
 	private ResultActions waiterList() throws Exception {

@@ -30,6 +30,8 @@ public class PrintJobs implements TicketPrinting {
 	/** Old jobs from before printer-category-routing that were created without a printer. */
 	static final String NO_PRINTER = "no printer configured";
 
+	static final String PRINTER_DELETED = "printer was deleted";
+
 	static final String NO_ACTIVE_PRINTER = "no active printer";
 
 	private final PrintJobRepository jobs;
@@ -72,10 +74,31 @@ public class PrintJobs implements TicketPrinting {
 		storno(order, lines, order.voidReason(), true);
 	}
 
-	/** STORNO tickets go to the printers the lines were routed to when sent (design D4). */
+	/**
+	 * STORNO tickets go to the printers the lines were routed to when sent (design D4). For a line whose printer was
+	 * deleted since, they also go to the printers its category is assigned to now (change delete-printers, D2).
+	 */
 	private void storno(Order order, List<OrderLine> lines, String reason, boolean orderVoided) {
-		Map<Long, List<Printer>> routed = printers.printersByLine(lines.stream().map(OrderLine::id).toList());
-		byPrinter(lines, l -> routed.getOrDefault(l.id(), List.of()))
+		List<Long> lineIds = lines.stream().map(OrderLine::id).toList();
+		Map<Long, List<Printer>> routed = printers.printersByLine(lineIds);
+		java.util.Set<Long> deleted = printers.linesOfDeletedPrinters(lineIds);
+		Map<Long, List<Printer>> current = deleted.isEmpty() ? Map.of()
+				: printers.ticketPrintersByItem(lines.stream()
+					.filter(l -> deleted.contains(l.id()))
+					.map(OrderLine::menuItemId)
+					.distinct()
+					.toList());
+		byPrinter(lines, l -> {
+			List<Printer> targets = new ArrayList<>(routed.getOrDefault(l.id(), List.of()));
+			if (deleted.contains(l.id())) {
+				for (Printer p : current.getOrDefault(l.menuItemId(), List.of())) {
+					if (targets.stream().noneMatch(t -> t.id() == p.id())) {
+						targets.add(p);
+					}
+				}
+			}
+			return targets;
+		})
 			.forEach((printer, ofPrinter) -> create(order.id(), null, printer, PrintJob.Kind.STORNO,
 					renderer.storno(order, ofPrinter, reason, orderVoided), ofPrinter.size(), null, null));
 	}
@@ -149,8 +172,10 @@ public class PrintJobs implements TicketPrinting {
 		}
 		Printer printer = original.printerId() == null ? null : printers.findById(original.printerId()).orElse(null);
 		if (printer == null) {
+			// A ticket of a deleted printer still has its name (change delete-printers, design D3).
+			String error = original.printerName() != null ? PRINTER_DELETED : NO_PRINTER;
 			return jobs.find(jobs.insertFailed(orderId, null, null, PrintJob.Kind.REPRINT, ticket.encode(), jobId,
-					original.lineCount(), NO_PRINTER, clock.instant()))
+					original.lineCount(), error, clock.instant()))
 				.orElseThrow();
 		}
 		return jobs.find(create(orderId, null, printer, PrintJob.Kind.REPRINT, ticket, original.lineCount(), jobId,

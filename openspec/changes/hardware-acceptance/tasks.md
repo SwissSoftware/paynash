@@ -16,7 +16,7 @@ Moved unchanged from the origin changes so those can be archived. The origin is 
 
 ## 3. Automated checks
 
-- [ ] 3.1 [harden-printing-for-events 10.3] Run backend tests, `flutter analyze`, and `flutter test`, and verify that everything passes
+- [x] 3.1 [harden-printing-for-events 10.3] Run backend tests, `flutter analyze`, and `flutter test`, and verify that everything passes
 - [ ] 3.2 [printer-category-routing 8.1] Run `./mvnw verify` and `flutter analyze && flutter test`, then manually check with the docker setup: in salon mode add a receipt printer and issue an invoice; in event mode assign a category to two printers and send, cancel and reprint an order. Verify that the tickets appear on the expected printers or stations
 
 ## 4. On-site acceptance
