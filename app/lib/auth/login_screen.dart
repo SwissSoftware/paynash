@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_client.dart';
+import 'business.dart';
 import 'session.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.session});
+  const LoginScreen({super.key, required this.session, this.business});
 
   final SessionController session;
+
+  /// Set in store builds: the screen shows the business and offers to change
+  /// it (spec app-business-connection, "Change the business").
+  final BusinessController? business;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -41,6 +46,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _changeBusiness() async {
+    setState(() => _busy = true);
+    // Ends any session of this business on the device before the address changes.
+    await widget.session.logout();
+    await widget.business!.forget();
+  }
+
   @override
   void dispose() {
     _username.dispose();
@@ -51,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final notice = widget.session.notice;
+    final business = widget.business;
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
@@ -65,6 +78,13 @@ class _LoginScreenState extends State<LoginScreen> {
                   Text('Paynash POS',
                       style: Theme.of(context).textTheme.headlineMedium,
                       textAlign: TextAlign.center),
+                  if (business != null && business.chooses) ...[
+                    const SizedBox(height: 8),
+                    Text(business.name ?? business.code ?? '',
+                        key: const Key('login-business-name'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                        textAlign: TextAlign.center),
+                  ],
                   const SizedBox(height: 24),
                   if (notice != null && _error == null) ...[
                     Text(notice, textAlign: TextAlign.center),
@@ -107,6 +127,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2))
                         : const Text('Log in'),
                   ),
+                  if (business != null && business.chooses) ...[
+                    const SizedBox(height: 12),
+                    TextButton(
+                      key: const Key('change-business'),
+                      onPressed: _busy ? null : _changeBusiness,
+                      child: const Text('Change business'),
+                    ),
+                  ],
                 ],
               ),
             ),

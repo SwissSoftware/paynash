@@ -132,9 +132,50 @@ class PrinterAdminTest extends PrintingTestSupport {
 	}
 
 	@Test
+	void deactivatingWithOpenTicketsNeedsAValidChoiceAndOtherwiseChangesNothing() throws Exception {
+		long beer = item("Beer", "Lager", Station.BAR);
+		long bar = id(create("Bar", "192.168.1.50", true, false, true, category("Beer")));
+		long id = sendOrder(waiterToken(), "12", line(beer, 1));
+		long inactive = id(create("Bar old", "192.168.1.51", true, false, false));
+
+		for (String choice : new String[] { null, "{\"action\":\"redirect\"}",
+				"{\"action\":\"redirect\",\"target\":" + bar + "}",
+				"{\"action\":\"redirect\",\"target\":999999}",
+				"{\"action\":\"redirect\",\"target\":" + inactive + "}" }) {
+			deactivate(bar, choice, category("Beer")).andExpect(status().isConflict());
+			assertThat(printerRepository.findById(bar).orElseThrow().active()).isTrue();
+			assertThat(jobs(id)).singleElement().satisfies(j -> {
+				assertThat(j.status()).isEqualTo(PrintJob.Status.PENDING);
+				assertThat(j.printerId()).isEqualTo(bar);
+			});
+		}
+		deactivate(bar, null, category("Beer")).andExpect(jsonPath("$.code").value("open-tickets"))
+			.andExpect(jsonPath("$.pending").value(1));
+	}
+
+	@Test
+	void deactivatingWithoutOpenTicketsNeedsNoChoice() throws Exception {
+		item("Beer", "Lager", Station.BAR);
+		long bar = id(create("Bar", "192.168.1.50", true, false, true, category("Beer")));
+
+		update(bar, "Bar", "192.168.1.50", true, false, false, category("Beer")).andExpect(status().isOk())
+			.andExpect(jsonPath("$.active").value(false));
+	}
+
+	private ResultActions deactivate(long id, String openTickets, Long... categoryIds) throws Exception {
+		String json = body("Bar", "192.168.1.50", true, false, false, categoryIds);
+		if (openTickets != null) {
+			json = json.substring(0, json.length() - 1) + ",\"openTickets\":" + openTickets + "}";
+		}
+		return as(admin, put("/admin/printers/" + id).contentType(MediaType.APPLICATION_JSON).content(json));
+	}
+
+	@Test
 	void waitersCannotConfigurePrinters() throws Exception {
 		String waiter = waiterToken();
 		as(waiter, get("/admin/printers")).andExpect(status().isForbidden());
+		as(waiter, put("/admin/printers/1").contentType(MediaType.APPLICATION_JSON)
+			.content(json("name", "Bar", "address", "1.2.3.4", "active", false))).andExpect(status().isForbidden());
 		postJson(waiter, "/admin/printers", json("name", "Bar", "address", "1.2.3.4", "printsTickets", true))
 			.andExpect(status().isForbidden());
 		assertThat(printerRepository.findAll()).isEmpty();

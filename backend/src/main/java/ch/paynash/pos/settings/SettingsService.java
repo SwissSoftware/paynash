@@ -129,8 +129,8 @@ public class SettingsService {
 	}
 
 	/**
-	 * Switches features on and off (spec business-features). Rejects sets that break a dependency. Any change marks the
-	 * template as {@link Template#CUSTOM}. Existing data is never touched. The row lock waits for running order sends,
+	 * Switches features on and off (spec business-features). Rejects sets that break a dependency. The applied
+	 * template is kept. Existing data is never touched. The row lock waits for running order sends,
 	 * which hold a shared lock on the same row (design D3).
 	 */
 	@Transactional
@@ -139,13 +139,13 @@ public class SettingsService {
 		Set<Feature> features = EnumSet.copyOf(withNone(requested));
 		checkDependencies(current.features(), features);
 		if (!features.equals(current.features())) {
-			repository.updateFeaturesAndTerms(features, Template.CUSTOM, current.terms(), clock.instant());
+			repository.updateFeaturesAndTerms(features, current.template(), current.terms(), clock.instant());
 			refreshAfterCommit();
 		}
 		return repository.get();
 	}
 
-	/** Renames the three terms (spec business-features, "Configurable terms"). */
+	/** Renames the three terms (spec business-features, "Configurable terms"). The applied template is kept. */
 	@Transactional
 	public Settings updateTerms(Terms requested) {
 		Settings current = repository.lockForUpdate();
@@ -156,7 +156,7 @@ public class SettingsService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Validation failed", errors);
 		}
 		if (!terms.equals(current.terms())) {
-			repository.updateFeaturesAndTerms(current.features(), Template.CUSTOM, terms, clock.instant());
+			repository.updateFeaturesAndTerms(current.features(), current.template(), terms, clock.instant());
 		}
 		return repository.get();
 	}

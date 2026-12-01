@@ -2,7 +2,7 @@
 
 ## 1. Check the printer's answers
 
-- [ ] 1.1 On the real TM-m30III, record the answers the search relies on (design D1, Risks): with ePOS-Print on, `curl -i` the empty ePOS request and note status, `Server` header, and body; with ePOS-Print off, the same request and note status and `Server` header; with a wrong `devid`, note the error code. Verify by writing the three answers into the design's Context; if the 404 has no `EPSON` server header, switch D1 to the `/` page check before continuing
+- [x] 1.1 On the real TM-m30III, record the answers the search relies on (design D1, Risks): with ePOS-Print on, `curl -i` the empty ePOS request and note status, `Server` header, and body; with ePOS-Print off, the same request and note status and `Server` header; with a wrong `devid`, note the error code. Verify by writing the three answers into the design's Context; if the 404 has no `EPSON` server header, switch D1 to the `/` page check before continuing
 
 ## 2. Backend: search (spec: ticket-printing)
 
@@ -21,4 +21,4 @@
 
 - [x] 4.1 Describe the search in `docs/printing.md` (Configuration in the app; printer setup step 4 can use "Open setup" instead of typing the address) and keep the DHCP reservation advice. Verify by reading the section against the app
 - [x] 4.2 Run the full backend suite (`./mvnw verify` with JDK 21), `flutter analyze`, and `flutter test`, and verify that everything passes
-- [ ] 4.3 In the restaurant network with the Docker setup, search from a phone: verify that the TM-m30III is listed as ready (or "ePOS-Print off" after disabling it), that adding it prints a test ticket, and that no printer printed during the search
+- [x] 4.3 In the restaurant network with the Docker setup, search from a phone: verify that the TM-m30III is listed as ready (or "ePOS-Print off" after disabling it), that adding it prints a test ticket, and that no printer printed during the search

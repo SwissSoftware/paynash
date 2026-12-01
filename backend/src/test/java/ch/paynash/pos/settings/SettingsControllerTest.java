@@ -99,11 +99,11 @@ class SettingsControllerTest extends IntegrationTest {
 	// --- features (spec business-features)
 
 	@Test
-	void adminSwitchesFeaturesAndTheTemplateBecomesCustom() throws Exception {
+	void adminSwitchesFeaturesAndTheTemplateIsKept() throws Exception {
 		String admin = adminToken();
 		features(admin, RESTAURANT_WITHOUT_INVOICES).andExpect(status().isOk())
 			.andExpect(jsonPath("$.features.customers").value(true))
-			.andExpect(jsonPath("$.template").value("custom"));
+			.andExpect(jsonPath("$.template").value("event"));
 		assertThat(settingsService.features()).containsExactlyInAnyOrder(Feature.TABLES, Feature.STATIONS,
 				Feature.CUSTOMERS);
 	}
@@ -186,24 +186,47 @@ class SettingsControllerTest extends IntegrationTest {
 		template(admin, "custom").andExpect(status().isBadRequest());
 	}
 
+	/** Spec business-features, "Business templates": scenario "Adjust a template". */
 	@Test
-	void adjustingATemplateMakesItCustom() throws Exception {
+	void adjustingATemplateKeepsIt() throws Exception {
 		String admin = adminToken();
 		template(admin, "salon").andExpect(status().isOk());
 		features(admin, """
 				{"tables":true,"stations":false,"customers":true,"invoices":true,"sales-report":true}""")
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.template").value("custom"))
+			.andExpect(jsonPath("$.features.tables").value(true))
+			.andExpect(jsonPath("$.template").value("salon"))
 			.andExpect(jsonPath("$.terms.waiter").value("Staff"));
 	}
 
+	/** Spec business-features, "Business templates": scenario "Apply the active template again". */
+	@Test
+	void applyingTheActiveTemplateAgainResetsIt() throws Exception {
+		String admin = adminToken();
+		template(admin, "salon").andExpect(status().isOk());
+		features(admin, """
+				{"tables":true,"stations":false,"customers":true,"invoices":true,"sales-report":true}""")
+			.andExpect(status().isOk());
+		terms(admin, "Team", "Leistungen", "Bestätigen").andExpect(status().isOk());
+		template(admin, "salon").andExpect(status().isOk())
+			.andExpect(jsonPath("$.template").value("salon"))
+			.andExpect(jsonPath("$.features.tables").value(false))
+			.andExpect(jsonPath("$.terms.waiter").value("Staff"))
+			.andExpect(jsonPath("$.terms.items").value("Services"));
+		assertThat(settingsService.features()).containsExactlyInAnyOrder(Feature.CUSTOMERS, Feature.INVOICES,
+				Feature.SALES_REPORT);
+	}
+
+	/** Spec business-features, "Business templates": scenario "Rename a term after applying a template". */
 	@Test
 	void adminRenamesTerms() throws Exception {
 		String admin = adminToken();
+		template(admin, "salon").andExpect(status().isOk());
 		terms(admin, " Team ", "Leistungen", "Bestätigen").andExpect(status().isOk())
 			.andExpect(jsonPath("$.terms.waiter").value("Team"))
+			.andExpect(jsonPath("$.terms.items").value("Leistungen"))
 			.andExpect(jsonPath("$.terms.send").value("Bestätigen"))
-			.andExpect(jsonPath("$.template").value("custom"));
+			.andExpect(jsonPath("$.template").value("salon"));
 	}
 
 	@Test

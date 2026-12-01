@@ -1,0 +1,77 @@
+# Hosted installations (change cloud-hosting, design D1-D4, D9). Do not run this file alone:
+# deploy/cloud/tenant.sh generates compose.tenants.yml (one backend per business) and runs
+#   docker compose --env-file .env -f compose.yml -f compose.tenants.yml ...
+# See docs/cloud-operations.md.
+name: paynash-cloud
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POS_PG_ADMIN_PASSWORD:?set POS_PG_ADMIN_PASSWORD in deploy/cloud/.env}
+      TZ: Europe/Zurich
+    volumes:
+      - db:/var/lib/postgresql/data
+      # Runs once on an empty data directory: nobody but the superuser may connect to the default databases.
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-lock-defaults.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The web app (one build for all businesses, design D4) served by Caddy, which also terminates HTTPS
+  # for every business subdomain and forwards /api/* to that business's backend.
+  web:
+    build: ../../app
+    image: paynash-cloud-web:latest
+    restart: unless-stopped
+    environment:
+      POS_CLOUD_DOMAIN: ${POS_CLOUD_DOMAIN:?set POS_CLOUD_DOMAIN in deploy/cloud/.env}
+      POS_ACME_EMAIL: ${POS_ACME_EMAIL:?set POS_ACME_EMAIL in deploy/cloud/.env}
+      # "local_certs" in tests (certificates from Caddy's own CA instead of Let's Encrypt); empty in production.
+      POS_CADDY_GLOBAL: ${POS_CADDY_GLOBAL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy/tenants:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  backup:
+    build: ./backup
+    image: paynash-cloud-backup:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/scripts/backup.sh", "--daily"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POS_PG_ADMIN_PASSWORD}
+      TZ: Europe/Zurich
+      POS_BACKUP_TIME: ${POS_BACKUP_TIME:-03:30}
+      POS_BACKUP_KEEP_DAYS: ${POS_BACKUP_KEEP_DAYS:-14}
+      # rclone remote and path for the off-server copy, e.g. "backup:paynash"; empty keeps backups on the server only.
+      POS_BACKUP_REMOTE: ${POS_BACKUP_REMOTE:-}
+      RCLONE_CONFIG_BACKUP_TYPE: s3
+      RCLONE_CONFIG_BACKUP_PROVIDER: ${POS_BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_BACKUP_ENDPOINT: ${POS_BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_BACKUP_REGION: ${POS_BACKUP_S3_REGION:-}
+      RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID: ${POS_BACKUP_S3_ACCESS_KEY:-}
+      RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY: ${POS_BACKUP_S3_SECRET_KEY:-}
+    volumes:
+      - ./backup:/scripts:ro
+      - ./tenants:/tenants:ro
+      - ${POS_BACKUP_DIR:-./backups}:/backups
+      # The image volume of each business is added by compose.tenants.yml as /images/<code>.
+
+volumes:
+  db:
+  caddy-data:
+  caddy-config:

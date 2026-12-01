@@ -11,6 +11,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
 import ch.paynash.pos.support.FakeEposPrinter;
@@ -145,9 +146,9 @@ class PrintWorkerTest extends PrintingTestSupport {
 		var bar = fakePrinter();
 		printer("Bar", bar.address(), Station.BAR);
 		long id = sendOrder(waiter, "12", line(cola, 1));
-		long jobId = job(id, Station.BAR).id();
+		PrintJob started = job(id, Station.BAR);
 		// The process stopped after the ticket was handed to the printer but before the answer was recorded.
-		jobRepository.startAttempt(jobId, clock.instant());
+		jobRepository.startAttempt(started.id(), started.printerId(), clock.instant());
 
 		worker.recoverInterrupted();
 		worker.deliverDue();
@@ -230,6 +231,82 @@ class PrintWorkerTest extends PrintingTestSupport {
 		assertThat(bar.requests.get(1)).contains("Table 1");
 		assertThat(bar.requests.get(2)).contains("Table 2");
 		assertThat(job(first, Station.BAR).status()).isEqualTo(PrintJob.Status.PRINTED);
+	}
+
+	@Test
+	void pendingTicketOfAPrinterDeactivatedAfterwardsFailsAndIsNotSent() throws Exception {
+		var bar = fakePrinter();
+		long barId = printer("Bar", bar.address(), Station.BAR);
+		long id = sendOrder(waiter, "12", line(cola, 1));
+		printerRepository.update(barId, "Bar", bar.address(), "local_printer", true, false, false);
+
+		worker.deliverDue();
+		assertThat(job(id, Station.BAR).status()).isEqualTo(PrintJob.Status.PENDING);
+		// A worker that picked the printer before it was deactivated.
+		worker.drain(barId);
+
+		assertThat(bar.requests).isEmpty();
+		PrintJob job = job(id, Station.BAR);
+		assertThat(job.status()).isEqualTo(PrintJob.Status.FAILED);
+		assertThat(job.lastError()).isEqualTo("no active printer");
+	}
+
+	@Test
+	void startupFailsPendingTicketsOfInactivePrintersOnly() throws Exception {
+		var bar = fakePrinter();
+		var kitchen = fakePrinter();
+		long barId = printer("Bar", bar.address(), Station.BAR);
+		printer("Kitchen", kitchen.address(), Station.KITCHEN);
+		long id = sendOrder(waiter, "12", line(cola, 1), line(pizza, 1));
+		printerRepository.update(barId, "Bar", bar.address(), "local_printer", true, false, false);
+
+		worker.startup();
+
+		assertThat(job(id, Station.BAR).status()).isEqualTo(PrintJob.Status.FAILED);
+		assertThat(job(id, Station.BAR).lastError()).isEqualTo("no active printer");
+		assertThat(job(id, Station.KITCHEN).status()).isEqualTo(PrintJob.Status.PENDING);
+		worker.deliverDue();
+		assertThat(bar.requests).isEmpty();
+		assertThat(kitchen.requests).hasSize(1);
+	}
+
+	@Autowired
+	private PrinterRepository printersForWorker;
+
+	@Autowired
+	private EposClient epos;
+
+	@Autowired
+	private PrinterStatusMonitor monitor;
+
+	@Test
+	void ticketMovedAfterItWasReadIsNotSentToTheOldPrinter() throws Exception {
+		var old = fakePrinter();
+		var target = fakePrinter();
+		long oldId = printer("Bar", old.address(), Station.BAR);
+		long targetId = printerRepository.insert("Bar 2", target.address(), "local_printer", true, false, true);
+		long id = sendOrder(waiter, "12", line(cola, 1));
+		// The job moves to another printer right after the worker read it.
+		var racing = new PrintJobRepository(jdbc) {
+			@Override
+			public java.util.Optional<PrintJob> findNextPending(long printerId) {
+				var next = super.findNextPending(printerId);
+				next.ifPresent(j -> jdbc.sql("UPDATE print_job SET printer_id = ? WHERE id = ?")
+					.params(targetId, j.id())
+					.update());
+				return next;
+			}
+		};
+		var worker = new PrintWorker(racing, printersForWorker, epos, clock, monitor);
+
+		worker.drain(oldId);
+		worker.stop();
+
+		assertThat(old.requests).isEmpty();
+		PrintJob job = jobs(id).get(0);
+		assertThat(job.status()).isEqualTo(PrintJob.Status.PENDING);
+		assertThat(job.printerId()).isEqualTo(targetId);
+		assertThat(job.attempts()).isZero();
 	}
 
 	@Test

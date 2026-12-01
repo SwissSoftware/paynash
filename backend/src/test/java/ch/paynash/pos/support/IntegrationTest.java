@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.jayway.jsonpath.JsonPath;
 
 import ch.paynash.pos.TestcontainersConfiguration;
+import ch.paynash.pos.auth.LoginAddressLimit;
 import ch.paynash.pos.auth.PinService;
 import ch.paynash.pos.printing.PrintJobs;
 import ch.paynash.pos.settings.SettingsService;
@@ -80,6 +81,9 @@ public abstract class IntegrationTest {
 	@Autowired
 	protected FakeDiscoveryTargets discoveryTargets;
 
+	@Autowired
+	protected LoginAddressLimit loginAddressLimit;
+
 	@BeforeEach
 	void resetState() {
 		jdbc.sql("DELETE FROM idempotency_key").update();
@@ -110,6 +114,7 @@ public abstract class IntegrationTest {
 		clock.reset();
 		printing.reset();
 		discoveryTargets.reset();
+		loginAddressLimit.reset();
 	}
 
 	protected long createStaff(String username, Role role, String pin) {

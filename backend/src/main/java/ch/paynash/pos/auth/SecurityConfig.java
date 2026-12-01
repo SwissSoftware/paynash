@@ -50,7 +50,7 @@ public class SecurityConfig {
 				// carries no authentication (the token filter does not run again), so without this rule every
 				// unexpected server error would turn into a 401 and log the app out.
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-				.requestMatchers(HttpMethod.GET, "/health", "/images/*").permitAll()
+				.requestMatchers(HttpMethod.GET, "/health", "/images/*", "/installation").permitAll()
 				.requestMatchers(HttpMethod.HEAD, "/health", "/images/*").permitAll()
 				.requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
 				.requestMatchers("/v3/api-docs/**").permitAll()

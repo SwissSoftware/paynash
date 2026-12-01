@@ -30,7 +30,9 @@ class ApiClient {
   ApiClient({required this.baseUrl, required this.tokenStore, http.Client? httpClient})
     : _http = httpClient ?? http.Client();
 
-  final String baseUrl;
+  /// Changes when a store build connects to another business (change
+  /// cloud-hosting, design D6).
+  String baseUrl;
   final TokenStore tokenStore;
   final http.Client _http;
 

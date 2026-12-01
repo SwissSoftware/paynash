@@ -12,6 +12,10 @@ Future<AppHarness> start(WidgetTester tester, {required String user, String? tem
   b.addItem(b.addCategory('Drinks'), 'Cola', '4.50');
   if (template == 'salon') {
     b.salon.useSalon();
+  } else if (template == 'custom') {
+    // No template applied yet, e.g. an installation switched to Custom before
+    // change keep-template-after-adjustments.
+    b.salon.settings = {...b.salon.settings, 'template': 'custom'};
   } else if (template != null) {
     b.salon.useTemplate(template);
   }
@@ -36,6 +40,16 @@ Future<void> scrollTo(WidgetTester tester, Key key, {bool up = false}) async {
   );
   await tester.pumpAndSettle();
 }
+
+/// The template chip with [name], e.g. `salon`.
+ChoiceChip chip(WidgetTester tester, String name) =>
+    tester.widget<ChoiceChip>(find.byKey(Key('template-$name')));
+
+/// The names of the selected template chips.
+List<String> selectedChips(WidgetTester tester) => [
+  for (final name in ['event', 'restaurant', 'salon', 'counter'])
+    if (chip(tester, name).selected) name,
+];
 
 Future<void> confirm(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('settings-confirm')));
@@ -115,7 +129,7 @@ void main() {
       expect(find.textContaining('Current: Salon'), findsOneWidget);
     });
 
-    testWidgets('switching a feature off asks first and keeps the template custom', (tester) async {
+    testWidgets('switching a feature off asks first and keeps the template', (tester) async {
       final app = await start(tester, user: 'boss');
       await openSettings(tester);
       await scrollTo(tester, const Key('feature-tables'));
@@ -124,8 +138,55 @@ void main() {
       expect(find.textContaining('all data is kept'), findsOneWidget);
       await confirm(tester);
       expect(app.backend.salon.has('tables'), isFalse);
-      expect(app.backend.salon.settings['template'], 'custom');
+      expect(app.backend.salon.settings['template'], 'event');
       expect(navLabel('Tables'), findsNothing);
+      await scrollTo(tester, const Key('settings-template-current'), up: true);
+      expect(find.textContaining('Current: Event'), findsOneWidget);
+      expect(selectedChips(tester), ['event']);
+    });
+
+    // Spec business-features, "Active template is visible".
+    testWidgets('the chip of the active template is selected', (tester) async {
+      await start(tester, user: 'boss', template: 'salon');
+      await openSettings(tester);
+      expect(find.textContaining('Current: Salon'), findsOneWidget);
+      expect(selectedChips(tester), ['salon']);
+    });
+
+    testWidgets('applying another template moves the selection', (tester) async {
+      final app = await start(tester, user: 'boss', template: 'salon');
+      await openSettings(tester);
+      await tester.tap(find.byKey(const Key('template-restaurant')));
+      await tester.pumpAndSettle();
+      await confirm(tester);
+      expect(app.backend.salon.settings['template'], 'restaurant');
+      expect(find.textContaining('Current: Restaurant'), findsOneWidget);
+      expect(selectedChips(tester), ['restaurant']);
+    });
+
+    testWidgets('tapping the selected chip asks first and applies the template again', (tester) async {
+      final app = await start(tester, user: 'boss', template: 'salon');
+      final salon = app.backend.salon;
+      salon.settings = {
+        ...salon.settings,
+        'features': {...salon.settings['features'] as Map, 'tables': true},
+      };
+      await openSettings(tester);
+      await tester.tap(find.byKey(const Key('template-salon')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('settings-confirm')), findsOneWidget);
+      await confirm(tester);
+      expect(salon.has('tables'), isFalse);
+      expect(salon.settings['template'], 'salon');
+      expect(selectedChips(tester), ['salon']);
+    });
+
+    testWidgets('without an applied template no chip is selected', (tester) async {
+      await start(tester, user: 'boss', template: 'custom');
+      await openSettings(tester);
+      expect(find.textContaining('Current: Custom'), findsOneWidget);
+      expect(find.byKey(const Key('template-custom')), findsNothing);
+      expect(selectedChips(tester), isEmpty);
     });
 
     testWidgets('dependencies are explained and block the switch', (tester) async {

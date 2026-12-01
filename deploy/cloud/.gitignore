@@ -1,0 +1,8 @@
+# Secrets and generated files (change cloud-hosting, design D2).
+.env
+tenants/*.env
+caddy/*.caddy
+compose.tenants.yml
+backups/
+.caddy-root.crt
+.create-*.log
