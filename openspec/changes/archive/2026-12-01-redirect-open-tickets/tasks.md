@@ -33,4 +33,4 @@
 
 - [x] 6.1 Update `docs/printing.md`: deactivating and deleting with open tickets, redirect versus discard, the address warning, and the DHCP advice. Verify by reading the section against the app
 - [x] 6.2 Run `./mvnw verify` (JDK 21), `flutter analyze`, and `flutter test`, and verify that all pass
-- [ ] 6.3 With the local dev data of 2026-12-01: start the backend and check that the pending tickets of printers 7 to 11 are failed and nothing is sent to `192.1.168.x`. Then delete printers 7 to 11, and delete printer 4 with the target "192.168.1.106". Verify that all are gone, and that the unclear ticket of printer 4 is listed at the target's station
+- [x] 6.3 With the local dev data of 2026-12-01: start the backend and check that the pending tickets of printers 7 to 11 are failed and nothing is sent to `192.1.168.x`. Then delete printers 7 to 11, and delete printer 4 with the target "192.168.1.106". Verify that all are gone, and that the unclear ticket of printer 4 is listed at the target's station
