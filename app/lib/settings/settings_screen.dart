@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../admin/menu_admin_api.dart' show ImagePicker, pickImageFromDevice;
 import '../api/api_client.dart';
 import 'settings_api.dart';
 import 'settings_controller.dart';
@@ -7,12 +8,19 @@ import 'settings_models.dart';
 
 /// Admin: business template, features, and terms (spec business-features), and
 /// business details, VAT, and bank details (spec venue-mode). Invoices use the
-/// details valid when they are issued.
+/// details valid when they are issued. The company logo and its two print
+/// switches (change add-business-logo) belong to the business details.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.api, required this.controller});
+  const SettingsScreen({
+    super.key,
+    required this.api,
+    required this.controller,
+    this.pickImage = pickImageFromDevice,
+  });
 
   final SettingsApi api;
   final SettingsController controller;
+  final ImagePicker pickImage;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -39,6 +47,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final _itemsTerm = TextEditingController(text: _settings.terms.items);
   late final _sendTerm = TextEditingController(text: _settings.terms.send);
   bool _vat = false;
+  bool _logoOnReceipts = false;
+  bool _logoOnTickets = false;
+  String? _logoError;
+  bool _logoBusy = false;
   Map<String, String> _errors = const {};
   Map<String, String> _termErrors = const {};
   String? _featureError;
@@ -78,6 +90,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _text[e.key]!.text = e.value ?? '';
     }
     _vat = s.vatEnabled;
+    _logoOnReceipts = s.logoOnReceipts;
+    _logoOnTickets = s.logoOnTickets;
   }
 
   Future<void> _save() async {
@@ -89,6 +103,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final saved = await widget.api.save({
         for (final e in _text.entries) e.key: e.value.text.trim(),
         'vatEnabled': _vat,
+        'logoOnReceipts': _logoOnReceipts,
+        'logoOnTickets': _logoOnTickets,
       });
       widget.controller.update(saved);
       if (!mounted) return;
@@ -100,6 +116,112 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// Uploads, replaces, or removes the logo right away; unsaved details stay
+  /// in the form.
+  Future<void> _changeLogo(Future<AppSettings> Function() change) async {
+    setState(() {
+      _logoBusy = true;
+      _logoError = null;
+    });
+    try {
+      final saved = await change();
+      widget.controller.update(saved);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _logoError = e.fieldErrors['file'] ?? e.message);
+    } finally {
+      if (mounted) setState(() => _logoBusy = false);
+    }
+  }
+
+  Future<void> _uploadLogo() async {
+    final picked = await widget.pickImage();
+    if (picked != null) await _changeLogo(() => widget.api.uploadLogo(picked));
+  }
+
+  Widget _logo(BuildContext context, bool invoices) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final url = _settings.logoUrl;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text('Logo', key: const Key('settings-logo'), style: text.titleSmall),
+        Text(
+          'PNG, JPEG, or WebP, at most 5 MB. Shown on the A4 invoice PDF for invoices issued from now '
+          'on. On paper it prints in black and white; a black-and-white version prints best.',
+          style: text.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Container(
+              width: 160,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              padding: const EdgeInsets.all(4),
+              child: url == null
+                  ? Icon(
+                      Icons.image_outlined,
+                      key: const Key('logo-placeholder'),
+                      color: colors.onSurfaceVariant,
+                    )
+                  : Image.network(
+                      widget.api.resolve(url),
+                      key: const Key('logo-preview'),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              key: const Key('logo-upload'),
+              onPressed: _logoBusy ? null : _uploadLogo,
+              icon: const Icon(Icons.upload),
+              label: Text(url == null ? 'Upload logo' : 'Replace'),
+            ),
+            if (url != null) ...[
+              const SizedBox(width: 8),
+              TextButton(
+                key: const Key('logo-remove'),
+                onPressed: _logoBusy ? null : () => _changeLogo(widget.api.removeLogo),
+                child: const Text('Remove'),
+              ),
+            ],
+          ],
+        ),
+        if (_logoError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_logoError!, key: const Key('logo-error'), style: TextStyle(color: colors.error)),
+          ),
+        SwitchListTile(
+          key: const Key('settings-logoOnTickets'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Logo on tickets'),
+          subtitle: const Text(
+            'Kitchen, bar, and STORNO tickets print the logo below the ticket number. Check it '
+            'with a test print.',
+          ),
+          value: _logoOnTickets,
+          onChanged: (v) => setState(() => _logoOnTickets = v),
+        ),
+        if (invoices)
+          SwitchListTile(
+            key: const Key('settings-logoOnReceipts'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Logo on receipts'),
+            subtitle: const Text('Invoice receipts print the logo above the business name.'),
+            value: _logoOnReceipts,
+            onChanged: (v) => setState(() => _logoOnReceipts = v),
+          ),
+      ],
+    );
   }
 
   Future<bool> _confirm(String title, String message, String action) async =>
@@ -312,6 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+        _logo(context, invoices),
         SwitchListTile(
           key: const Key('settings-vat'),
           contentPadding: EdgeInsets.zero,

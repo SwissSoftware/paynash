@@ -41,9 +41,17 @@ class FakeSalon {
     'accountHolder': null,
     'vatEnabled': false,
     'vatUid': null,
+    'logoUrl': null,
+    'logoOnReceipts': false,
+    'logoOnTickets': false,
   };
 
   int settingsRequests = 0;
+
+  /// The last body of PUT /admin/settings.
+  Map<String, dynamic>? lastSettingsBody;
+
+  int logoUploads = 0;
 
   bool has(String feature) => (settings['features'] as Map)[feature] == true;
 
@@ -79,6 +87,22 @@ class FakeSalon {
       return FakeBackend._json(200, settings);
     }
     if (path == '/admin/settings' && r.method == 'PUT') return _saveSettings(body!);
+    if (path == '/admin/settings/logo' && r.method == 'POST') {
+      // Like the server: only PNG, JPEG, and WebP; a rejected file keeps the current logo.
+      final name = RegExp(r'filename="([^"]*)"').firstMatch(latin1.decode(r.bodyBytes))?.group(1) ?? '';
+      if (!RegExp(r'\.(png|jpe?g|webp)$', caseSensitive: false).hasMatch(name)) {
+        return FakeBackend._problem(400, 'Validation failed', {
+          'file': 'Only JPEG, PNG and WebP images are accepted',
+        });
+      }
+      logoUploads++;
+      settings = {...settings, 'logoUrl': '/logos/logo-$logoUploads.png'};
+      return FakeBackend._json(200, settings);
+    }
+    if (path == '/admin/settings/logo' && r.method == 'DELETE') {
+      settings = {...settings, 'logoUrl': null};
+      return FakeBackend._json(200, settings);
+    }
     if (path == '/admin/settings/template' && r.method == 'POST') {
       useTemplate(body!['template'] as String);
       return FakeBackend._json(200, settings);
@@ -538,6 +562,7 @@ class FakeSalon {
   }
 
   http.Response _saveSettings(Map<String, dynamic> body) {
+    lastSettingsBody = body;
     String? text(String key) {
       final v = (body[key] as String?)?.trim();
       return v == null || v.isEmpty ? null : v;
@@ -575,6 +600,10 @@ class FakeSalon {
         f: text(f),
       'vatEnabled': body['vatEnabled'] == true,
       'vatUid': uid,
+      'logoUrl': settings['logoUrl'],
+      // A missing flag keeps the current value, like the server.
+      'logoOnReceipts': body['logoOnReceipts'] as bool? ?? settings['logoOnReceipts'],
+      'logoOnTickets': body['logoOnTickets'] as bool? ?? settings['logoOnTickets'],
     };
     return FakeBackend._json(200, settings);
   }

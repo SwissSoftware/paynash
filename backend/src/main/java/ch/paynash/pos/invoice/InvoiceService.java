@@ -125,7 +125,7 @@ public class InvoiceService {
 		int seq = invoices.nextSeq(date.getYear());
 		String number = "%d-%04d".formatted(date.getYear(), seq);
 		var business = new Invoice.Business(s.businessName(), s.street(), s.postalCode(), s.city(), s.phone(),
-				s.email(), s.website(), s.iban(), s.accountHolder());
+				s.email(), s.website(), s.iban(), s.accountHolder(), s.logoRef(), s.logoOnReceipts());
 		var customer = c == null ? null
 				: new Invoice.CustomerCopy(c.number(), c.displayName(), c.street(), c.postalCode(), c.city());
 		long id = invoices.insert(new InvoiceRepository.NewInvoice(number, date.getYear(), seq, orderId,

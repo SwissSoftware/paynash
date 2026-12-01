@@ -143,6 +143,29 @@ tickets follow the category assignment as everywhere; a salon simply assigns no 
   printer**.
   After adding the printer, print a copy.
 
+## Company logo on receipts and tickets
+
+Admins upload the company logo under **Settings → Business details → Logo** (PNG, JPEG, or WebP, at most 5 MB; change
+`add-business-logo`). The A4 invoice PDF always shows a logo that is set. On paper it prints only where it is switched
+on; both switches are **off by default** and apply to all printers:
+
+- **Logo on receipts** (shown while **Invoices** is on): invoice receipts start with the logo, above the business
+  name. The switch is stored with each invoice, so a copy prints like the original even after the switch or the logo
+  changed.
+- **Logo on tickets** (available with any features): kitchen, bar, and STORNO tickets print the logo directly below
+  the ticket number. Whether a ticket has the logo is decided when it is created: a reprint, a ticket moved to another
+  printer, or a ticket waiting for paper prints as it was created.
+
+The printer prints the logo in black and white, centered, at most 48 mm wide and 25 mm high. Colours and grey are
+turned into dots, so thin lines and pale colours may look poor: upload a **black-and-white version** with clear shapes
+for the best result. Switch one of the switches on and press **Test print** under **Printers** to check the quality;
+the test ticket shows the logo while a logo is set and either switch is on. Each logo adds about 13 KB to a ticket;
+the festival load test passes with the logo on every ticket, but the logo also uses paper on every ticket.
+
+Replacing or removing the logo affects only invoices and tickets created afterwards. Old logo files stay on the server
+so old invoices and reprints keep their logo. If a logo file is missing (for example after a manual cleanup), the PDF,
+receipt, or ticket is printed without it and the server logs a warning.
+
 ## Troubleshooting
 
 | Status and message | Meaning | What to do |

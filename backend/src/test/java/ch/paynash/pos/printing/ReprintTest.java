@@ -141,6 +141,53 @@ class ReprintTest extends PrintingTestSupport {
 		mvc.perform(post("/orders/1/tickets/1/reprint")).andExpect(status().isUnauthorized());
 	}
 
+	// --- logo (change add-business-logo, design D6)
+
+	private String logoOnTickets(boolean on) {
+		String ref = settingsService.get().logoRef();
+		if (ref == null) {
+			ref = settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(300, 100)).logoRef();
+		}
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = ?").param(on).update();
+		return ref;
+	}
+
+	@Test
+	void reprintKeepsTheLogoAfterLogoOnTicketsWasTurnedOff() throws Exception {
+		String ref = logoOnTickets(true);
+		long id = sendOrder(waiter, "12", line(pizza, 1));
+		worker.deliverDue();
+		assertThat(kitchen.printedTickets()).last().satisfies(r -> assertThat(r).contains("<image "));
+
+		logoOnTickets(false);
+		reprint(id, job(id, Station.KITCHEN).id()).andExpect(status().isCreated());
+		assertThat(jobs(id).getLast().content()).startsWith("# *** REPRINT ***\n# KITCHEN 0001\n@ " + ref + "\n");
+		worker.deliverDue();
+
+		assertThat(kitchen.printedTickets()).hasSize(2)
+			.last()
+			.satisfies(r -> assertThat(r).contains("*** REPRINT ***").contains("<image "));
+	}
+
+	@Test
+	void ticketWaitingForPaperStaysWithoutLogoWhenTheSwitchIsTurnedOn() throws Exception {
+		logoOnTickets(false);
+		kitchen.paperEnd(true);
+		long id = sendOrder(waiter, "12", line(pizza, 1));
+		worker.deliverDue();
+		assertThat(job(id, Station.KITCHEN).status()).isEqualTo(PrintJob.Status.PENDING);
+
+		logoOnTickets(true);
+		kitchen.paperEnd(false);
+		clock.advance(java.time.Duration.ofMinutes(5));
+		worker.deliverDue();
+
+		assertThat(job(id, Station.KITCHEN).status()).isEqualTo(PrintJob.Status.PRINTED);
+		assertThat(job(id, Station.KITCHEN).content()).doesNotContain("\n@ ");
+		assertThat(kitchen.printedTickets()).singleElement()
+			.satisfies(r -> assertThat(r).contains("1 x Margherita").doesNotContain("<image"));
+	}
+
 	private long unclearKitchenOrder() throws Exception {
 		kitchen.answer(FakeEposPrinter.response(false, "EPTR_CUTTER"));
 		long id = sendOrder(waiter, "12", line(pizza, 1));

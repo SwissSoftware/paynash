@@ -51,6 +51,9 @@ class AppSettings {
     this.accountHolder,
     this.vatEnabled = false,
     this.vatUid,
+    this.logoUrl,
+    this.logoOnReceipts = false,
+    this.logoOnTickets = false,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -73,6 +76,9 @@ class AppSettings {
       accountHolder: json['accountHolder'] as String?,
       vatEnabled: json['vatEnabled'] as bool? ?? false,
       vatUid: json['vatUid'] as String?,
+      logoUrl: json['logoUrl'] as String?,
+      logoOnReceipts: json['logoOnReceipts'] as bool? ?? false,
+      logoOnTickets: json['logoOnTickets'] as bool? ?? false,
     );
   }
 
@@ -90,6 +96,16 @@ class AppSettings {
   final String? accountHolder;
   final bool vatEnabled;
   final String? vatUid;
+
+  /// `/logos/<ref>` or null (change add-business-logo).
+  final String? logoUrl;
+
+  /// Invoice receipts start with the logo. Off by default.
+  final bool logoOnReceipts;
+
+  /// Kitchen, bar, and STORNO tickets print the logo below their number.
+  /// Off by default.
+  final bool logoOnTickets;
 
   bool has(Feature feature) => features.contains(feature);
 }

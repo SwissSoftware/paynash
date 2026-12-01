@@ -38,9 +38,24 @@ public record Invoice(long id, String number, long orderId, Long customerId, Loc
 
 	}
 
-	/** The business details at issue time. */
+	/**
+	 * The business details at issue time. {@code logoRef} and {@code logoOnReceipts} are the logo and the receipt
+	 * switch at issue time (change add-business-logo, design D3); invoices stored before that have no such keys and
+	 * read as null and false. {@code logoOnReceipts} is boxed because Jackson rejects a missing key for a primitive;
+	 * it is never null.
+	 */
 	public record Business(String name, String street, String postalCode, String city, String phone, String email,
-			String website, String iban, String accountHolder) {
+			String website, String iban, String accountHolder, String logoRef, Boolean logoOnReceipts) {
+
+		public Business {
+			logoOnReceipts = Boolean.TRUE.equals(logoOnReceipts);
+		}
+
+		/** Whether the 80 mm receipt starts with the logo. */
+		public boolean receiptLogo() {
+			return logoRef != null && logoOnReceipts;
+		}
+
 	}
 
 	public boolean hasCustomer() {

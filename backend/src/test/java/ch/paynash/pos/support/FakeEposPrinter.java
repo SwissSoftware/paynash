@@ -93,7 +93,9 @@ public class FakeEposPrinter implements AutoCloseable {
 			}
 			queries.add(exchange.getRequestURI().getRawQuery());
 			onRequest.run();
-			Answer answer = paperEnd ? new Answer(200, response(false, "EPTR_REC_EMPTY"), Duration.ZERO)
+			// Like the real printer, malformed documents and images are rejected before anything prints.
+			Answer answer = !valid(request) ? new Answer(200, response(false, "SchemaError"), Duration.ZERO)
+					: paperEnd ? new Answer(200, response(false, "EPTR_REC_EMPTY"), Duration.ZERO)
 					: answers.isEmpty() ? new Answer(200, SUCCESS, Duration.ZERO) : answers.poll();
 			if (answer.status() == 200 && answer.body().contains("success=\"true\"")) {
 				printed.add(request);
@@ -172,6 +174,34 @@ public class FakeEposPrinter implements AutoCloseable {
 
 	public void answer(Answer answer) {
 		answers.add(answer);
+	}
+
+	/**
+	 * Whether the request is well-formed XML and every {@code <image mode="mono">} carries exactly
+	 * ceil(width / 8) * height bytes.
+	 */
+	static boolean valid(String request) {
+		try {
+			var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+			factory.setNamespaceAware(true);
+			var images = factory.newDocumentBuilder()
+				.parse(new org.xml.sax.InputSource(new java.io.StringReader(request)))
+				.getElementsByTagNameNS("*", "image");
+			for (int i = 0; i < images.getLength(); i++) {
+				var image = (org.w3c.dom.Element) images.item(i);
+				int w = Integer.parseInt(image.getAttribute("width"));
+				int h = Integer.parseInt(image.getAttribute("height"));
+				byte[] data = java.util.Base64.getDecoder().decode(image.getTextContent());
+				if (!"mono".equals(image.getAttribute("mode")) || w < 1 || w > 576 || h < 1
+						|| data.length != (w + 7) / 8 * h) {
+					return false;
+				}
+			}
+			return true;
+		}
+		catch (Exception ex) {
+			return false;
+		}
 	}
 
 	/** An ePOS-Print response as the TM-m30III sends it. */

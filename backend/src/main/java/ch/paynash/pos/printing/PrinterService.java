@@ -15,6 +15,8 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 import ch.paynash.pos.common.ApiException;
+import ch.paynash.pos.settings.Settings;
+import ch.paynash.pos.settings.SettingsService;
 
 /** Printer configuration (spec ticket-printing, "Printer configuration"). */
 @Service
@@ -28,12 +30,15 @@ public class PrinterService {
 
 	private final PrintJobRepository jobs;
 
+	private final SettingsService settings;
+
 	public PrinterService(PrinterRepository printers, EposClient epos, TicketRenderer renderer,
-			PrintJobRepository jobs) {
+			PrintJobRepository jobs, SettingsService settings) {
 		this.printers = printers;
 		this.epos = epos;
 		this.renderer = renderer;
 		this.jobs = jobs;
+		this.settings = settings;
 	}
 
 	public record PrinterInput(String name, String address, String deviceId, boolean printsTickets,
@@ -124,11 +129,14 @@ public class PrinterService {
 	}
 
 	/**
-	 * Prints a test ticket right away, without the job queue, so the admin sees the result. Nothing is retried.
+	 * Prints a test ticket right away, without the job queue, so the admin sees the result. Nothing is retried. It
+	 * shows the logo while a logo is set and either logo switch is on (change add-business-logo).
 	 */
 	public EposClient.Result testPrint(long id) {
 		Printer printer = get(id);
-		return epos.print(printer, renderer.testTicket(printer, printers.categories(id)));
+		Settings s = settings.get();
+		return epos.print(printer,
+				renderer.testTicket(printer, printers.categories(id), s.testPrintLogo() ? s.logoRef() : null));
 	}
 
 	public List<PrinterRepository.CategoryRef> categories(long printerId) {

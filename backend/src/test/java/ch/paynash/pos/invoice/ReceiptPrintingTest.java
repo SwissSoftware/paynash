@@ -187,6 +187,31 @@ class ReceiptPrintingTest extends InvoiceTestSupport {
 
 	private static final String OFFLINE = "127.0.0.1:1";
 
+	// --- logo (change add-business-logo)
+
+	@Test
+	void copyKeepsTheLogoAfterLogoOnReceiptsWasTurnedOff() throws Exception {
+		var counter = fake();
+		printers.insert("Counter", counter.address(), "local_printer", false, true, true);
+		settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(400, 150));
+		jdbc.sql("UPDATE installation_settings SET logo_on_receipts = TRUE").update();
+		long withLogo = issued(confirm(laura, line(facial, 1)));
+		runFor(Duration.ofMinutes(1));
+		assertThat(counter.printedTickets()).singleElement().satisfies(r -> assertThat(r).contains("<image "));
+
+		jdbc.sql("UPDATE installation_settings SET logo_on_receipts = FALSE").update();
+		long withoutLogo = issued(confirm(laura, line(facial, 1)));
+		as(staff, post("/invoices/" + withLogo + "/receipt")).andExpect(status().isCreated());
+		runFor(Duration.ofMinutes(1));
+
+		assertThat(counter.printedTickets()).hasSize(3);
+		assertThat(counter.printedTickets().get(1)).contains("Rechnung 2026-0002").doesNotContain("<image");
+		assertThat(counter.printedTickets().get(2)).contains("*** KOPIE ***")
+			.contains("Rechnung 2026-0001")
+			.contains("<image ");
+		assertThat(withoutLogo).isNotEqualTo(withLogo);
+	}
+
 	private FakeEposPrinter fake() throws Exception {
 		var f = new FakeEposPrinter();
 		fakes.add(f);

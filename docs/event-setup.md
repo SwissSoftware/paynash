@@ -22,6 +22,16 @@ An event can switch on **Invoices** and **Sales report** under **Features** as w
 Both templates name waiters **Waiter**, menu items **Menu**, and sending **Send**. Installations that ran in event
 mode before this version start with the Event template.
 
+## Logo on tickets (optional)
+
+Under **Settings → Business details**, an admin can upload the company logo (PNG, JPEG, or WebP, at most 5 MB) and
+turn on **Logo on tickets**. Kitchen, bar, and STORNO tickets then print the logo in black and white below the ticket
+number, e.g. `BAR 0142`. It is **off by default**, works with any features, and is independent of **Logo on
+receipts** (for invoice receipts, shown while **Invoices** is on). The logo uses about 25 mm of paper on every ticket
+at most, so keep extra rolls ready. Upload a black-and-white version and check it with a **Test print**. Tickets keep
+the choice they were created with: switching it off does not change reprints of earlier tickets. Details in
+[printing.md](printing.md), *Company logo on receipts and tickets*.
+
 ## Overview
 
 ```
@@ -120,7 +130,8 @@ minutes.
 
 ## Before the event
 
-- [ ] Every printer: test print from the Printers screen, umlauts readable, ticket cut.
+- [ ] Every printer: test print from the Printers screen, umlauts readable, ticket cut. With **Logo on tickets** on:
+  the logo is printed sharply enough.
 - [ ] Every station: logged in, sound enabled, shows its printer as ready, appears as "last seen" for admins.
 - [ ] Every waiter: can log in and send a test order; both stations show the ticket.
 - [ ] Pull a paper roll during a test order: the station alarms, and the ticket prints by itself after the roll is

@@ -318,6 +318,38 @@ class OpenTicketsTest extends PrintingTestSupport {
 			.andExpect(jsonPath("$.tickets[0].printer").value("Bar"));
 	}
 
+	// --- logo (change add-business-logo, design D6)
+
+	@Test
+	void redirectedTicketKeepsItsLogoAfterLogoOnTicketsWasTurnedOff() throws Exception {
+		String ref = settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(300, 100)).logoRef();
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = TRUE").update();
+		var barFake = fakePrinter();
+		long old = printerAt("Bar old", OFFLINE, true, "Beer");
+		long id = sendOrder(waiter, "12", line(beer, 1));
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = FALSE").update();
+		long bar = printerAt("Bar", barFake.address(), true);
+
+		deleteWith(old, "openTickets=redirect&target=" + bar).andExpect(status().isNoContent());
+		assertThat(jobs(id).get(0).content()).startsWith("# BAR 0001\n@ " + ref + "\n# Table 12\n");
+		worker.deliverDue();
+
+		assertThat(barFake.printedTickets()).singleElement()
+			.satisfies(r -> assertThat(r).contains("BAR 0001").contains("<image "));
+	}
+
+	@Test
+	void redirectedTicketCreatedWithoutLogoStaysWithout() throws Exception {
+		settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(300, 100));
+		long old = printerAt("Bar old", OFFLINE, true, "Beer");
+		long id = sendOrder(waiter, "12", line(beer, 1));
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = TRUE").update();
+		long bar = printerAt("Bar", OFFLINE, true);
+
+		deleteWith(old, "openTickets=redirect&target=" + bar).andExpect(status().isNoContent());
+		assertThat(jobs(id).get(0).content()).startsWith("# BAR 0001\n# Table 12\n").doesNotContain("\n@ ");
+	}
+
 	private void cancel(long orderId, long lineId) throws Exception {
 		postJson(admin, "/admin/orders/" + orderId + "/lines/" + lineId + "/cancel", json("reason", "mistake"))
 			.andExpect(status().isOk());

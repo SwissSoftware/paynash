@@ -8,7 +8,17 @@ import java.util.Set;
  */
 public record Settings(Set<Feature> features, Template template, Terms terms, String businessName, String street,
 		String postalCode, String city, String phone, String email, String website, String iban, String accountHolder,
-		boolean vatEnabled, String vatUid) {
+		boolean vatEnabled, String vatUid, String logoRef, boolean logoOnReceipts, boolean logoOnTickets) {
+
+	/** Whether new production and STORNO tickets get the logo row (change add-business-logo, design D6). */
+	public boolean ticketLogo() {
+		return logoRef != null && logoOnTickets;
+	}
+
+	/** Whether a test print gets the logo row: a logo is set and either switch is on. */
+	public boolean testPrintLogo() {
+		return logoRef != null && (logoOnTickets || logoOnReceipts);
+	}
 
 	public boolean has(Feature feature) {
 		return features.contains(feature);
