@@ -552,9 +552,41 @@ class FakeBackend {
   /// Names of printers a test print was sent to.
   final testPrints = <String>[];
 
-  /// Names of printers that still have open tickets, so deleting them is
-  /// refused (change delete-printers).
-  final printersWithOpenTickets = <String>{};
+  /// Open tickets per printer name: deactivating or deleting such a printer
+  /// needs a choice to redirect or discard them (change redirect-open-tickets).
+  final openTickets = <String, ({int pending, int unclear})>{};
+
+  /// The open-ticket choices received, e.g. `{'printer': 'Kitchen',
+  /// 'via': 'delete', 'action': 'redirect', 'target': 701}`.
+  final openTicketChoices = <Map<String, dynamic>>[];
+
+  /// The 409 "open-tickets" answer, suggesting an active printer with the same
+  /// address (the real server also looks at the categories).
+  http.Response? _askOpenTickets(Map<String, dynamic> p, Map<String, dynamic>? choice, String via) {
+    final open = openTickets[p['name']];
+    if (open == null || open.pending + open.unclear == 0) return null;
+    if (choice == null) {
+      final target = printers
+          .where((o) => o['id'] != p['id'] && o['active'] == true && o['address'] == p['address'])
+          .firstOrNull;
+      return _json(409, {
+        'status': 409,
+        'detail': 'The printer has ${open.pending + open.unclear} open tickets',
+        'code': 'open-tickets',
+        'pending': open.pending,
+        'unclear': open.unclear,
+        'suggestedTarget': target == null ? null : {'id': target['id'], 'name': target['name']},
+      });
+    }
+    if (choice['action'] == 'discard' && via == 'delete' && open.unclear > 0) {
+      return _problem(409, 'The unclear ticket needs a target printer or a resolution at the station', {
+        'openTickets': 'The unclear ticket needs a target printer or a resolution at the station',
+      });
+    }
+    openTicketChoices.add({'printer': p['name'], 'via': via, ...choice});
+    openTickets.remove(p['name']);
+    return null;
+  }
 
   /// The network of the admin's device as the server sees it; null means
   /// unknown, so the search asks for the network (add-printer-discovery).
@@ -650,13 +682,15 @@ class FakeBackend {
     final id = match.group(1) == null ? null : int.parse(match.group(1)!);
     if (r.method == 'DELETE') {
       final p = printers.firstWhere((p) => p['id'] == id);
-      if (printersWithOpenTickets.contains(p['name'])) {
-        return _problem(
-          409,
-          'The printer still has open tickets: let them finish, resolve them at the station, or '
-          'deactivate the printer instead',
-        );
-      }
+      final q = r.url.queryParameters;
+      final asked = _askOpenTickets(
+        p,
+        q['openTickets'] == null
+            ? null
+            : {'action': q['openTickets'], if (q['target'] != null) 'target': int.parse(q['target']!)},
+        'delete',
+      );
+      if (asked != null) return asked;
       printers.remove(p);
       return http.Response('', 204);
     }
@@ -684,8 +718,13 @@ class FakeBackend {
       );
       return _json(201, _printerJson(printers.firstWhere((p) => p['id'] == newId)));
     }
-    final p = printers.firstWhere((p) => p['id'] == id)
-      ..addAll(body)
+    final existing = printers.firstWhere((p) => p['id'] == id);
+    if (existing['active'] == true && body['active'] == false) {
+      final asked = _askOpenTickets(existing, body['openTickets'] as Map<String, dynamic>?, 'deactivate');
+      if (asked != null) return asked;
+    }
+    final p = existing
+      ..addAll({...body}..remove('openTickets'))
       ..['categoryIds'] = categoryIds;
     return _json(200, _printerJson(p));
   }

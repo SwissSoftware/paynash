@@ -118,6 +118,56 @@ typedef PrinterList = ({
   bool directPrinting,
 });
 
+/// What happens to the open tickets of a printer that is deactivated or
+/// deleted (change redirect-open-tickets, design D2): redirect them to
+/// [target], or discard them.
+class OpenTicketsChoice {
+  const OpenTicketsChoice.redirect(int this.target) : action = 'redirect';
+  const OpenTicketsChoice.discard() : action = 'discard', target = null;
+
+  /// "redirect" or "discard".
+  final String action;
+  final int? target;
+
+  Map<String, dynamic> toJson() => {'action': action, 'target': ?target};
+}
+
+/// The server asks what happens to the printer's open tickets before it
+/// deactivates or deletes it: [pending] waiting, [unclear] unclear and not
+/// resolved. [suggestedTargetId] is an active printer with the same address,
+/// else one printing the same categories; null when there is none.
+class OpenTicketsRequired {
+  OpenTicketsRequired({
+    required this.pending,
+    required this.unclear,
+    this.suggestedTargetId,
+    this.suggestedTargetName,
+    required this.message,
+  });
+
+  /// Null unless [error] is the server's 409 "open-tickets" answer.
+  static OpenTicketsRequired? fromError(ApiError error) {
+    final d = error.details;
+    if (error.status != 409 || d['code'] != 'open-tickets') return null;
+    final target = d['suggestedTarget'] as Map<String, dynamic>?;
+    return OpenTicketsRequired(
+      pending: d['pending'] as int? ?? 0,
+      unclear: d['unclear'] as int? ?? 0,
+      suggestedTargetId: target?['id'] as int?,
+      suggestedTargetName: target?['name'] as String?,
+      message: error.message,
+    );
+  }
+
+  final int pending;
+  final int unclear;
+  final int? suggestedTargetId;
+  final String? suggestedTargetName;
+  final String message;
+
+  int get total => pending + unclear;
+}
+
 class PrintersApi {
   PrintersApi(this._api);
 
@@ -182,7 +232,10 @@ class PrintersApi {
     ),
   );
 
-  Future<void> update(
+  /// Saves the printer. Deactivating a printer with open tickets needs
+  /// [openTickets]; without it nothing is saved and the server's question is
+  /// returned. Returns null when saved.
+  Future<OpenTicketsRequired?> update(
     int id, {
     required String name,
     required String address,
@@ -191,18 +244,34 @@ class PrintersApi {
     required bool printsReceipts,
     required List<int> categoryIds,
     required bool active,
-  }) => _api.put(
-    '/admin/printers/$id',
-    _body(
-      name,
-      address,
-      deviceId,
-      printsTickets,
-      printsReceipts,
-      categoryIds,
-      active,
-    ),
+    OpenTicketsChoice? openTickets,
+  }) => _askingForOpenTickets(
+    () => _api.put('/admin/printers/$id', {
+      ..._body(
+        name,
+        address,
+        deviceId,
+        printsTickets,
+        printsReceipts,
+        categoryIds,
+        active,
+      ),
+      if (openTickets != null) 'openTickets': openTickets.toJson(),
+    }),
   );
+
+  /// Turns the server's 409 "open-tickets" answer into a result; other errors
+  /// are thrown.
+  static Future<OpenTicketsRequired?> _askingForOpenTickets(Future<dynamic> Function() call) async {
+    try {
+      await call();
+      return null;
+    } on ApiError catch (e) {
+      final asked = OpenTicketsRequired.fromError(e);
+      if (asked == null) rethrow;
+      return asked;
+    }
+  }
 
   /// Searches [network] (first three numbers, e.g. "192.168.1"), or the
   /// network of this device when it is null or empty. Prints nothing.
@@ -219,9 +288,16 @@ class PrintersApi {
     );
   }
 
-  /// Deletes the printer; its tickets keep its name. Fails while it has open
-  /// tickets (change delete-printers).
-  Future<void> delete(int id) => _api.delete('/admin/printers/$id');
+  /// Deletes the printer; its tickets keep its name. With open tickets it
+  /// needs [openTickets]; without it nothing is deleted and the server's
+  /// question is returned (change redirect-open-tickets). Returns null when
+  /// deleted.
+  Future<OpenTicketsRequired?> delete(int id, {OpenTicketsChoice? openTickets}) {
+    final query = openTickets == null
+        ? ''
+        : '?openTickets=${openTickets.action}${openTickets.target == null ? '' : '&target=${openTickets.target}'}';
+    return _askingForOpenTickets(() => _api.delete('/admin/printers/$id$query'));
+  }
 
   /// Prints a test ticket now. Returns null on success, else the printer's
   /// error.

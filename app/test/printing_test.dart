@@ -328,9 +328,112 @@ void main() {
       await open(tester, 'Printers');
 
       final info = tester.widget<Text>(find.byKey(const Key('printer-info-Bar'))).data!;
-      expect(info, contains('Status: paper end'));
+      expect(tester.widget<Text>(find.byKey(const Key('printer-status-Bar'))).data, 'Status: paper end');
       expect(info, contains('Station Bar: last seen ${formatTime(DateTime.parse('2026-10-29T18:30:02Z'))}'));
       expect(info, contains('Spare tablet: never connected'));
+    });
+
+    testWidgets(
+      'a ready printer shows its status in green, an offline one in the error color',
+      (tester) async {
+        final (app, _, _) = await start(tester, admin: true);
+        app.backend.addPrinter('Bar');
+        app.backend.addPrinter('Kitchen', address: '192.168.1.51');
+        app.backend.printers[0]['status'] = 'ready';
+        app.backend.printers[1]['status'] = 'offline';
+        await open(tester, 'Printers');
+
+        final ready = tester.widget<Text>(
+          find.byKey(const Key('printer-status-Bar')),
+        );
+        final offline = tester.widget<Text>(
+          find.byKey(const Key('printer-status-Kitchen')),
+        );
+        final context = tester.element(
+          find.byKey(const Key('printer-status-Bar')),
+        );
+        expect(ready.data, 'Status: ready');
+        expect(ready.style?.color, Colors.green.shade700);
+        expect(offline.data, 'Status: offline');
+        expect(offline.style?.color, Theme.of(context).colorScheme.error);
+      },
+    );
+
+    group('address warnings', () {
+      Future<void> enterAddress(WidgetTester tester, String address) async {
+        await tester.enterText(
+          find.byKey(const Key('printer-address')),
+          address,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('a public address warns and can still be saved', (
+        tester,
+      ) async {
+        final (app, _, _) = await start(tester, admin: true);
+        await open(tester, 'Printers');
+        await tester.tap(find.byKey(const Key('printer-add')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('printer-name')),
+          'Kitchen',
+        );
+
+        await enterAddress(tester, '192.1.168.106');
+        expect(find.byKey(const Key('printer-address-public')), findsOneWidget);
+        expect(
+          find.byKey(const Key('printer-address-duplicate')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('printer-save')));
+        await tester.pumpAndSettle();
+
+        expect(app.backend.printers.single['address'], '192.1.168.106');
+      });
+
+      testWidgets('an address used by another printer names it', (
+        tester,
+      ) async {
+        final (app, _, _) = await start(tester, admin: true);
+        app.backend.addPrinter(
+          'Kitchen old',
+          address: 'http://192.168.1.106:80/',
+          active: false,
+        );
+        await open(tester, 'Printers');
+        await tester.tap(find.byKey(const Key('printer-add')));
+        await tester.pumpAndSettle();
+
+        await enterAddress(tester, '192.168.1.106');
+
+        expect(find.byKey(const Key('printer-address-public')), findsNothing);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('printer-address-duplicate')))
+              .data,
+          contains('"Kitchen old" (inactive) already uses this address'),
+        );
+        await enterAddress(tester, '192.168.1.107');
+        expect(
+          find.byKey(const Key('printer-address-duplicate')),
+          findsNothing,
+        );
+      });
+
+      testWidgets('a host name gets no network warning', (tester) async {
+        await start(tester, admin: true);
+        await open(tester, 'Printers');
+        await tester.tap(find.byKey(const Key('printer-add')));
+        await tester.pumpAndSettle();
+
+        await enterAddress(tester, 'kitchen-printer.local');
+        expect(find.byKey(const Key('printer-address-public')), findsNothing);
+        await enterAddress(tester, '10.0.0.5:8008');
+        expect(find.byKey(const Key('printer-address-public')), findsNothing);
+        await enterAddress(tester, '8.8.8.8');
+        expect(find.byKey(const Key('printer-address-public')), findsOneWidget);
+      });
     });
 
     group('search', () {
@@ -481,26 +584,183 @@ void main() {
         expect(find.byKey(const Key('printer-Test')), findsNothing);
       });
 
-      testWidgets('a printer with open tickets can be deactivated instead', (tester) async {
-        final (app, _, _) = await start(tester, admin: true);
-        app.backend.addPrinter('Kitchen', address: '192.168.1.51');
-        app.backend.printersWithOpenTickets.add('Kitchen');
-        await open(tester, 'Printers');
-        await openPrinter(tester, 'Kitchen');
-
+      Future<void> deleteConfirmed(WidgetTester tester) async {
         await tester.tap(find.byKey(const Key('printer-delete')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('printer-delete-confirm')));
         await tester.pumpAndSettle();
+      }
 
-        expect(find.textContaining('still has open tickets'), findsOneWidget);
-        expect(app.backend.printers, hasLength(1));
-        await tester.tap(find.byKey(const Key('printer-delete-deactivate')));
+      FilledButton redirectButton(WidgetTester tester) =>
+          tester.widget<FilledButton>(
+            find.byKey(const Key('printer-open-tickets-redirect')),
+          );
+
+      TextButton discardButton(WidgetTester tester) =>
+          tester.widget<TextButton>(
+            find.byKey(const Key('printer-open-tickets-discard')),
+          );
+
+      testWidgets(
+        'open tickets are redirected to the suggested or a chosen printer',
+        (tester) async {
+          final (app, _, _) = await start(tester, admin: true);
+          final b = app.backend;
+          b.addPrinter('Kitchen old', address: '192.168.1.106');
+          final kitchen = b.addPrinter('Kitchen', address: '192.168.1.106');
+          final pass = b.addPrinter('Pass', address: '192.168.1.60');
+          b.openTickets['Kitchen old'] = (pending: 3, unclear: 1);
+          await open(tester, 'Printers');
+          await openPrinter(tester, 'Kitchen old');
+
+          await deleteConfirmed(tester);
+
+          expect(find.byKey(const Key('printer-open-tickets')), findsOneWidget);
+          expect(
+            tester
+                .widget<Text>(
+                  find.byKey(const Key('printer-open-tickets-count')),
+                )
+                .data,
+            contains('4 open tickets (1 unclear)'),
+          );
+          expect(
+            tester
+                .widget<DropdownButtonFormField<int>>(
+                  find.byKey(const Key('printer-open-tickets-target')),
+                )
+                .initialValue,
+            kitchen,
+          );
+          expect(b.printers, hasLength(3));
+
+          await tester.tap(
+            find.byKey(const Key('printer-open-tickets-target')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Pass · 192.168.1.60').last);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('printer-open-tickets-redirect')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(b.openTicketChoices, [
+            {
+              'printer': 'Kitchen old',
+              'via': 'delete',
+              'action': 'redirect',
+              'target': pass,
+            },
+          ]);
+          expect(b.printers.map((p) => p['name']), ['Kitchen', 'Pass']);
+          expect(find.byKey(const Key('printer-save')), findsNothing);
+        },
+      );
+
+      testWidgets('deactivating with open tickets asks and discards them', (
+        tester,
+      ) async {
+        final (app, _, _) = await start(tester, admin: true);
+        final b = app.backend;
+        b.addPrinter('Bar', address: '192.168.1.50');
+        b.addPrinter('Bar 2', address: '192.168.1.51');
+        b.openTickets['Bar'] = (pending: 2, unclear: 0);
+        await open(tester, 'Printers');
+        await openPrinter(tester, 'Bar');
+
+        await tester.tap(find.byKey(const Key('printer-active')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('printer-save')));
         await tester.pumpAndSettle();
 
-        expect(app.backend.printers.single['active'], isFalse);
+        expect(find.byKey(const Key('printer-open-tickets')), findsOneWidget);
+        expect(b.printers.first['active'], isTrue);
+        expect(
+          redirectButton(tester).onPressed,
+          isNull,
+          reason: 'no target suggested yet',
+        );
+        await tester.tap(find.byKey(const Key('printer-open-tickets-discard')));
+        await tester.pumpAndSettle();
+
+        expect(b.openTicketChoices, [
+          {'printer': 'Bar', 'via': 'deactivate', 'action': 'discard'},
+        ]);
+        expect(b.printers.first['active'], isFalse);
         expect(find.byKey(const Key('printer-save')), findsNothing);
-        expect(tester.widget<Text>(find.byKey(const Key('printer-info-Kitchen'))).data, contains('inactive'));
+      });
+
+      testWidgets(
+        'cancelling the question keeps the printer and the form open',
+        (tester) async {
+          final (app, _, _) = await start(tester, admin: true);
+          app.backend.addPrinter('Bar', address: '192.168.1.50');
+          app.backend.openTickets['Bar'] = (pending: 1, unclear: 0);
+          await open(tester, 'Printers');
+          await openPrinter(tester, 'Bar');
+
+          await deleteConfirmed(tester);
+          await tester.tap(find.text('Cancel').last);
+          await tester.pumpAndSettle();
+
+          expect(app.backend.printers, hasLength(1));
+          expect(app.backend.openTicketChoices, isEmpty);
+          expect(find.byKey(const Key('printer-save')), findsOneWidget);
+        },
+      );
+
+      testWidgets('unclear tickets cannot be discarded when deleting', (
+        tester,
+      ) async {
+        final (app, _, _) = await start(tester, admin: true);
+        app.backend.addPrinter('Bar', address: '192.168.1.50');
+        app.backend.addPrinter('Bar 2', address: '192.168.1.51');
+        app.backend.openTickets['Bar'] = (pending: 1, unclear: 1);
+        await open(tester, 'Printers');
+        await openPrinter(tester, 'Bar');
+
+        await deleteConfirmed(tester);
+
+        expect(discardButton(tester).onPressed, isNull);
+        expect(
+          find.byKey(const Key('printer-open-tickets-hint')),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('without another active printer only discard is offered', (
+        tester,
+      ) async {
+        final (app, _, _) = await start(tester, admin: true);
+        app.backend.addPrinter('Bar', address: '192.168.1.50');
+        app.backend.addPrinter(
+          'Bar old',
+          address: '192.168.1.51',
+          active: false,
+        );
+        app.backend.openTickets['Bar'] = (pending: 1, unclear: 0);
+        await open(tester, 'Printers');
+        await openPrinter(tester, 'Bar');
+
+        await deleteConfirmed(tester);
+
+        expect(
+          find.byKey(const Key('printer-open-tickets-redirect')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('printer-open-tickets-target')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('printer-delete-deactivate')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('printer-open-tickets-discard')));
+        await tester.pumpAndSettle();
+
+        expect(app.backend.printers.map((p) => p['name']), ['Bar old']);
       });
 
       testWidgets('a new printer has no delete button', (tester) async {

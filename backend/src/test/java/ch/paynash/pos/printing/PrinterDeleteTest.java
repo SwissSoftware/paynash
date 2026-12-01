@@ -78,13 +78,46 @@ class PrinterDeleteTest extends PrintingTestSupport {
 		long id = sendOrder(waiter, "12", line(beer, 1));
 
 		as(admin, delete("/admin/printers/" + bar)).andExpect(status().isConflict())
-			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("open tickets")));
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("open ticket")));
 
 		jdbc.sql("UPDATE print_job SET status = 'unclear' WHERE order_id = ?").param(id).update();
 		as(admin, delete("/admin/printers/" + bar)).andExpect(status().isConflict());
 
 		jdbc.sql("UPDATE print_job SET resolution = 'printed', resolved_at = now() WHERE order_id = ?").param(id).update();
 		as(admin, delete("/admin/printers/" + bar)).andExpect(status().isNoContent());
+	}
+
+	/** Asserts that the delete was rejected and the printer and its tickets are unchanged. */
+	private void rejected(long id, String query, String field, String message) throws Exception {
+		var result = as(admin, delete("/admin/printers/" + bar + "?" + query)).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(message)));
+		if (field != null) {
+			result.andExpect(jsonPath("$.errors." + field).exists());
+		}
+		assertThat(printerRepository.findById(bar)).isPresent();
+		assertThat(jobs(id)).allSatisfy(j -> assertThat(j.printerId()).isEqualTo(bar));
+		assertThat(jobRepository.countOpen(bar).any()).isTrue();
+	}
+
+	@Test
+	void invalidChoicesChangeNothing() throws Exception {
+		long id = sendOrder(waiter, "12", line(beer, 1));
+		long inactive = printerRepository.insert("Bar old", OFFLINE, "local_printer", true, false, false);
+
+		rejected(id, "openTickets=redirect", "target", "Choose the printer");
+		rejected(id, "openTickets=redirect&target=" + bar, "target", "another printer");
+		rejected(id, "openTickets=redirect&target=999999", "target", "does not exist");
+		rejected(id, "openTickets=redirect&target=" + inactive, "target", "not active");
+
+		jdbc.sql("UPDATE print_job SET status = 'printing' WHERE order_id = ?").param(id).update();
+		long bar2 = printerRepository.insert("Bar 2", OFFLINE, "local_printer", true, false, true);
+		rejected(id, "openTickets=redirect&target=" + bar2, null, "being printed right now");
+		rejected(id, "openTickets=discard", null, "being printed right now");
+
+		jdbc.sql("UPDATE print_job SET status = 'unclear' WHERE order_id = ?").param(id).update();
+		rejected(id, "openTickets=discard", "openTickets", "unclear ticket needs a target printer");
+		as(admin, delete("/admin/printers/" + bar + "?openTickets=later")).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.openTickets").exists());
 	}
 
 	@Test

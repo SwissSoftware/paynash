@@ -48,6 +48,13 @@ public record Ticket(List<Row> rows) {
 		return new Ticket(numbered);
 	}
 
+	/** The ticket with its number row replaced, for a ticket moved to another printer (redirect-open-tickets, D4). */
+	public Ticket relabeled(String printerName, int ticketNo) {
+		List<Row> relabeled = new ArrayList<>(rows);
+		relabeled.set(0, new Row(true, label(printerName, ticketNo)));
+		return new Ticket(relabeled);
+	}
+
 	public static String label(String printerName, int ticketNo) {
 		return printerName.toUpperCase() + " " + String.format("%04d", ticketNo);
 	}

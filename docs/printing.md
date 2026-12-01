@@ -56,6 +56,9 @@ As admin, open **Printers**:
    printers.
 2. **Add printer** with a name (e.g. "Kitchen"), the address from step 2 (an IP, optionally with `:port`, or a full
    `http://` / `https://` URL), the device ID from step 6, and the type: **Food (kitchen)** or **Drinks (bar)**.
+   The form warns, without preventing saving, when the address is an IPv4 address outside the local networks
+   (10.x.x.x, 172.16.x.x to 172.31.x.x, 192.168.x.x), which is usually a typo such as `192.1.168.106` instead of
+   `192.168.1.106`, and when another printer, active or not, already has the same address.
 3. Press **Test print**. The printer prints a test ticket with umlauts, and the app says whether it worked or shows
    the printer's error.
 
@@ -63,6 +66,35 @@ Each type is printed by at most one active printer. To swap a printer, deactivat
 new one. While no printer is active for a type, those tickets fail at once with "no printer configured"; the order is
 still saved and the ticket can be reprinted once a printer is set up. A red banner on the Printers screen shows a
 missing type.
+
+## Deactivating or deleting a printer
+
+An inactive printer receives nothing: the server sends no tickets or receipts to its address. When you deactivate
+(switch off **Active** and save) or delete a printer that still has **open tickets** (waiting, or unclear and not
+resolved), the app asks what happens to them:
+
+- **Redirect** to another active printer. The app suggests an active printer with the same address, otherwise one that
+  prints the same categories, and you can pick any active printer. Waiting tickets print there in their original
+  order, with that printer's name and next numbers (e.g. `KITCHEN OLD 0003` becomes `KITCHEN 0017`); waiting reprints
+  keep their number. Unclear tickets move there unchanged and are not printed: the stations of that printer show them,
+  and staff choose "was printed" or "reprint" there. A later STORNO of a line on a redirected ticket also prints there.
+- **Discard** them. Waiting tickets are marked failed with "no active printer" (deactivate) or "printer was deleted"
+  (delete); waiters see them as failed. A reprint goes to the same printer, so it works only after the printer is
+  active again, and never for a deleted printer. When deactivating, unclear tickets stay with the
+  printer. A printer with unclear tickets cannot be deleted by discarding: redirect them, or resolve them at the
+  station first.
+
+Without another active printer, only **Discard** is offered. A printer without open tickets is deactivated or deleted
+without asking. If a ticket is being printed at that moment, try again a few seconds later.
+
+**Replacing a printer entered with a wrong address:** add the printer again with the correct address (or correct the
+address of the existing one), then delete the wrong entry and redirect its open tickets to the new one, which the app
+suggests when it has the same address. Waiting tickets of printers that were already inactive before this version are
+marked failed "no active printer" at the next start.
+
+**Prevent changing addresses:** a printer that gets its address by DHCP can get another one after a restart, and the
+server no longer reaches it. Reserve its address in the router (printer setup, step 2) instead of adding the printer a
+second time.
 
 ## How printing behaves
 
@@ -122,6 +154,8 @@ tickets follow the category assignment as everywhere; a salon simply assigns no 
 | unclear: cutter error / mechanical error / printer timeout ... | The printer reported an error while it may have been printing | Fix the printer, check the pile, reprint only if the ticket is missing |
 | unclear: system restarted while printing ... | The backend stopped while the ticket was at the printer | Check the pile; reprint only if the ticket is missing |
 | failed: no printer configured | No active printer for this type (or no receipt printer in a salon) | Add or activate the printer under Printers, then reprint (receipts: print a copy) |
+| failed: no active printer | The printer was inactive when the ticket was queued, or its waiting tickets were discarded when it was deactivated | A reprint goes to the same printer: activate it, then reprint |
+| failed: printer was deleted | The printer's waiting tickets were discarded when it was deleted | The ticket cannot be reprinted; pass the order on by hand. Redirect instead of discarding to keep tickets printing |
 | failed: device ID not found on the printer | Device ID in the app does not match the printer | Correct the device ID (step 6), then reprint |
 | failed: ePOS-Print is not enabled on the printer | The printer answered 404 | Enable ePOS-Print (step 5), then reprint |
 

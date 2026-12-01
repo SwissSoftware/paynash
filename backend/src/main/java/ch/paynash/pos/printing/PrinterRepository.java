@@ -37,6 +37,43 @@ public class PrinterRepository {
 		return jdbc.sql("SELECT " + COLUMNS + " FROM printer WHERE id = ?").param(id).query(this::map).optional();
 	}
 
+	/** Locks the printer row until the transaction ends: no ticket is queued on it meanwhile (design D4). */
+	public Optional<Printer> findByIdForUpdate(long id) {
+		return jdbc.sql("SELECT " + COLUMNS + " FROM printer WHERE id = ? FOR UPDATE").param(id).query(this::map).optional();
+	}
+
+	/**
+	 * Where the open tickets of {@code printer} should go by default (change redirect-open-tickets, design D3): an
+	 * active other printer with the same address, else the one sharing the most ticket categories (at least one);
+	 * ties go by name. Empty when there is none.
+	 */
+	public Optional<Printer> suggestedTarget(Printer printer) {
+		List<Printer> candidates = findAll().stream().filter(p -> p.active() && p.id() != printer.id()).toList();
+		String host = Printer.host(printer.address());
+		Optional<Printer> sameAddress = candidates.stream().filter(p -> Printer.host(p.address()).equals(host)).findFirst();
+		if (sameAddress.isPresent()) {
+			return sameAddress;
+		}
+		Map<Long, Integer> shared = new HashMap<>();
+		jdbc.sql("""
+				SELECT b.printer_id, count(*) AS shared FROM printer_category a
+				JOIN printer_category b ON b.category_id = a.category_id AND b.printer_id <> a.printer_id
+				WHERE a.printer_id = ? GROUP BY b.printer_id""")
+			.param(printer.id())
+			.query((RowCallbackHandler) rs -> shared.put(rs.getLong("printer_id"), rs.getInt("shared")));
+		// Candidates are ordered by name, so of equal counts the first one wins.
+		Printer best = null;
+		int bestCount = 0;
+		for (Printer p : candidates) {
+			int count = shared.getOrDefault(p.id(), 0);
+			if (count > bestCount) {
+				best = p;
+				bestCount = count;
+			}
+		}
+		return Optional.ofNullable(best);
+	}
+
 	public boolean existsByName(String name, long exceptId) {
 		return jdbc.sql("SELECT count(*) FROM printer WHERE lower(name) = lower(?) AND id <> ?")
 			.params(name, exceptId)
@@ -148,6 +185,28 @@ public class PrinterRepository {
 	public void recordLinePrinter(long orderLineId, long printerId) {
 		jdbc.sql("INSERT INTO order_line_printer (order_line_id, printer_id) VALUES (?, ?) ON CONFLICT DO NOTHING")
 			.params(orderLineId, printerId)
+			.update();
+	}
+
+	/**
+	 * Lines of these orders that were routed to {@code from} count as routed to {@code to} (change
+	 * redirect-open-tickets, design D5). Where a line is already routed to {@code to}, the row of {@code from} goes.
+	 */
+	public void moveLineRouting(Collection<Long> orderIds, long from, long to) {
+		if (orderIds.isEmpty()) {
+			return;
+		}
+		Long[] orders = orderIds.toArray(Long[]::new);
+		jdbc.sql("""
+				DELETE FROM order_line_printer olp USING order_line l
+				WHERE l.id = olp.order_line_id AND l.order_id = ANY (?) AND olp.printer_id = ?
+				  AND EXISTS (SELECT 1 FROM order_line_printer t WHERE t.order_line_id = olp.order_line_id AND t.printer_id = ?)""")
+			.params(orders, from, to)
+			.update();
+		jdbc.sql("""
+				UPDATE order_line_printer olp SET printer_id = ? FROM order_line l
+				WHERE l.id = olp.order_line_id AND l.order_id = ANY (?) AND olp.printer_id = ?""")
+			.params(to, orders, from)
 			.update();
 	}
 

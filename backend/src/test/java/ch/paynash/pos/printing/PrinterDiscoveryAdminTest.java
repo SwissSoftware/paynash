@@ -109,9 +109,9 @@ class PrinterDiscoveryAdminTest extends PrintingTestSupport {
 
 	@Test
 	void configuredAddressesAreComparedWithoutSchemeSlashAndPort80() {
-		assertThat(PrinterAdminController.host("http://192.168.1.50/")).isEqualTo("192.168.1.50");
-		assertThat(PrinterAdminController.host(" 192.168.1.50:80 ")).isEqualTo("192.168.1.50");
-		assertThat(PrinterAdminController.host("192.168.1.50:8080")).isEqualTo("192.168.1.50:8080");
+		assertThat(Printer.host("http://192.168.1.50/")).isEqualTo("192.168.1.50");
+		assertThat(Printer.host(" 192.168.1.50:80 ")).isEqualTo("192.168.1.50");
+		assertThat(Printer.host("192.168.1.50:8080")).isEqualTo("192.168.1.50:8080");
 	}
 
 }

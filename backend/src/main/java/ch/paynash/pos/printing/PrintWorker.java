@@ -54,15 +54,32 @@ public class PrintWorker {
 		this.monitor = monitor;
 	}
 
-	/**
-	 * Runs once at startup, before the scheduler starts the worker: a job still marked as printing was sent by a
-	 * process that stopped before it recorded the answer, so it may have printed (design D2).
-	 */
+	/** Runs once at startup, before the scheduler starts the worker. */
 	@PostConstruct
+	void startup() {
+		recoverInterrupted();
+		failPendingOfInactivePrinters();
+	}
+
+	/**
+	 * A job still marked as printing was sent by a process that stopped before it recorded the answer, so it may have
+	 * printed (design D2).
+	 */
 	void recoverInterrupted() {
 		int count = jobs.markInterruptedUnclear(INTERRUPTED);
 		if (count > 0) {
 			log.warn("{} ticket(s) were being printed when the system stopped; marked unclear", count);
+		}
+	}
+
+	/**
+	 * Pending jobs of printers that are already inactive would never print: they fail with "no active printer" (change
+	 * redirect-open-tickets, design D1).
+	 */
+	void failPendingOfInactivePrinters() {
+		int count = jobs.failPendingOfInactivePrinters(PrintJobs.NO_ACTIVE_PRINTER);
+		if (count > 0) {
+			log.warn("{} pending ticket(s) of inactive printers marked failed", count);
 		}
 	}
 
@@ -103,7 +120,15 @@ public class PrintWorker {
 				jobs.markFailed(job.id(), PrintJobs.NO_PRINTER);
 				continue;
 			}
-			jobs.startAttempt(job.id(), now);
+			if (!printer.active()) {
+				// Inactive printers receive nothing (change redirect-open-tickets, design D1).
+				jobs.failPending(job.id(), printerId, PrintJobs.NO_ACTIVE_PRINTER);
+				continue;
+			}
+			if (!jobs.startAttempt(job.id(), printerId, now)) {
+				// Redirected or discarded since it was read: not this printer's job any more (design D4).
+				return;
+			}
 			EposClient.Result result = epos.print(printer, Ticket.decode(job.content()));
 			Instant done = clock.instant();
 			monitor.reported(printerId, result);

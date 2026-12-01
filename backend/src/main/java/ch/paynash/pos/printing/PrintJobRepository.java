@@ -73,27 +73,86 @@ public class PrintJobRepository {
 		return jdbc.sql(SELECT + " WHERE j.order_id = ? ORDER BY j.id").param(orderId).query(this::map).list();
 	}
 
-	/** Printers that have a pending job whose turn has come. */
+	/** Active printers that have a pending job whose turn has come (change redirect-open-tickets, design D1). */
 	public List<Long> findPrintersWithDueJobs(Instant now) {
 		return jdbc.sql("""
-				SELECT DISTINCT printer_id FROM print_job
-				WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)""")
+				SELECT DISTINCT j.printer_id FROM print_job j JOIN printer p ON p.id = j.printer_id AND p.active
+				WHERE j.status = 'pending' AND (j.next_attempt_at IS NULL OR j.next_attempt_at <= ?)""")
 			.param(Timestamp.from(now))
 			.query(Long.class)
 			.list();
 	}
 
 	/**
-	 * Whether the printer has a ticket that is not finished: waiting, being printed, or unclear and not resolved
-	 * (change delete-printers, design D4).
+	 * The printer's open tickets (change redirect-open-tickets, design D2): {@code pending} waiting, {@code printing}
+	 * being sent right now, {@code unclear} unclear and not resolved.
 	 */
-	public boolean hasOpenJobs(long printerId) {
+	public record OpenTickets(int pending, int printing, int unclear) {
+
+		public boolean any() {
+			return pending + printing + unclear > 0;
+		}
+
+	}
+
+	public OpenTickets countOpen(long printerId) {
 		return jdbc.sql("""
-				SELECT EXISTS (SELECT 1 FROM print_job WHERE printer_id = ?
-				    AND (status IN ('pending', 'printing') OR (status = 'unclear' AND resolution IS NULL)))""")
+				SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
+				       count(*) FILTER (WHERE status = 'printing') AS printing,
+				       count(*) FILTER (WHERE status = 'unclear' AND resolution IS NULL) AS unclear
+				FROM print_job WHERE printer_id = ?""")
 			.param(printerId)
-			.query(Boolean.class)
+			.query((rs, row) -> new OpenTickets(rs.getInt("pending"), rs.getInt("printing"), rs.getInt("unclear")))
 			.single();
+	}
+
+	/** The printer's pending jobs, oldest first, locked until the transaction ends. */
+	public List<PrintJob> findPendingForUpdate(long printerId) {
+		return jdbc.sql(SELECT + " WHERE j.printer_id = ? AND j.status = 'pending' ORDER BY j.id FOR UPDATE OF j")
+			.param(printerId)
+			.query(this::map)
+			.list();
+	}
+
+	/** The printer's unclear jobs that are not resolved, oldest first, locked until the transaction ends. */
+	public List<PrintJob> findUnresolvedForUpdate(long printerId) {
+		return jdbc.sql(SELECT + " WHERE j.printer_id = ? AND j.status = 'unclear' AND j.resolution IS NULL"
+				+ " ORDER BY j.id FOR UPDATE OF j")
+			.param(printerId)
+			.query(this::map)
+			.list();
+	}
+
+	/**
+	 * Moves a job that is still pending on {@code from} to {@code to}, with its new content and number, and as if it
+	 * had never been tried (design D4). Returns whether it moved the job.
+	 */
+	public boolean redirectPending(long id, long from, long to, String content, Integer ticketNo) {
+		return jdbc.sql("""
+				UPDATE print_job SET printer_id = ?, printer_name = (SELECT name FROM printer WHERE id = ?), content = ?,
+				                     ticket_no = ?, attempts = 0, first_attempt_at = NULL, next_attempt_at = NULL,
+				                     waiting_reason = NULL, last_error = NULL
+				WHERE id = ? AND status = 'pending' AND printer_id = ?""")
+			.params(to, to, content, ticketNo, id, from)
+			.update() == 1;
+	}
+
+	/** Moves an unresolved unclear job to {@code to} unchanged, so the target's stations list it (design D4). */
+	public boolean moveUnclear(long id, long from, long to) {
+		return jdbc.sql("""
+				UPDATE print_job SET printer_id = ?, printer_name = (SELECT name FROM printer WHERE id = ?)
+				WHERE id = ? AND status = 'unclear' AND resolution IS NULL AND printer_id = ?""")
+			.params(to, to, id, from)
+			.update() == 1;
+	}
+
+	/** Fails every pending job of the printer (design D6). Returns how many. */
+	public int failAllPending(long printerId, String error) {
+		return jdbc.sql("""
+				UPDATE print_job SET status = 'failed', last_error = ?, waiting_reason = NULL, next_attempt_at = NULL
+				WHERE status = 'pending' AND printer_id = ?""")
+			.params(error, printerId)
+			.update();
 	}
 
 	/** Whether the printer has a job waiting or being printed. */
@@ -114,15 +173,17 @@ public class PrintJobRepository {
 
 	/**
 	 * Marks the job as being printed and counts the attempt, committed before the ticket goes to the printer, so a
-	 * crash in between is detected at startup (design D2). The retry pauses run from the first attempt.
+	 * crash in between is detected at startup (design D2). The retry pauses run from the first attempt. Takes the job
+	 * only while it is still pending on {@code printerId}, so a job redirected or discarded meanwhile is not sent to
+	 * the old printer (change redirect-open-tickets, design D4). Returns whether it took the job.
 	 */
-	public void startAttempt(long id, Instant now) {
-		jdbc.sql("""
+	public boolean startAttempt(long id, long printerId, Instant now) {
+		return jdbc.sql("""
 				UPDATE print_job SET status = 'printing', attempts = attempts + 1,
 				                     first_attempt_at = coalesce(first_attempt_at, ?)
-				WHERE id = ?""")
-			.params(Timestamp.from(now), id)
-			.update();
+				WHERE id = ? AND status = 'pending' AND printer_id = ?""")
+			.params(Timestamp.from(now), id, printerId)
+			.update() == 1;
 	}
 
 	public void markPrinted(long id, Instant now) {
@@ -170,6 +231,31 @@ public class PrintJobRepository {
 				WHERE id = ?""")
 			.params(resolution.dbValue(), Timestamp.from(now), stationId, resolution.dbValue(), resolution.dbValue(),
 					Timestamp.from(now), id)
+			.update();
+	}
+
+	/**
+	 * Fails a job that is still pending on {@code printerId}; a job taken by the worker or moved meanwhile is left
+	 * alone. Returns whether it failed the job.
+	 */
+	public boolean failPending(long id, long printerId, String error) {
+		return jdbc.sql("""
+				UPDATE print_job SET status = 'failed', last_error = ?, waiting_reason = NULL, next_attempt_at = NULL
+				WHERE id = ? AND status = 'pending' AND printer_id = ?""")
+			.params(error, id, printerId)
+			.update() == 1;
+	}
+
+	/**
+	 * Pending jobs of inactive printers fail: they would never be printed (change redirect-open-tickets, design D1).
+	 * Returns how many.
+	 */
+	public int failPendingOfInactivePrinters(String error) {
+		return jdbc.sql("""
+				UPDATE print_job j SET status = 'failed', last_error = ?, waiting_reason = NULL, next_attempt_at = NULL
+				FROM printer p
+				WHERE p.id = j.printer_id AND NOT p.active AND j.status = 'pending'""")
+			.param(error)
 			.update();
 	}
 

@@ -61,6 +61,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
       builder: (_) => _PrinterFormDialog(
         api: widget.api,
         printer: printer,
+        printers: _printers ?? const [],
         receipts: widget.receipts,
         address: address,
       ),
@@ -163,18 +164,25 @@ class _PrintersScreenState extends State<PrintersScreen> {
                           ? null
                           : const TextStyle(decoration: TextDecoration.lineThrough),
                     ),
-                    subtitle: Text(
-                      [
-                        '${p.address} · ${p.deviceId}${p.active ? '' : ' · inactive'}',
-                        _prints(p),
-                        if (p.active && _direct) 'Status: ${p.status}',
-                        for (final s in p.stations)
-                          '${s.name}: ${s.lastSeenAt == null ? 'never connected' : 'last seen ${formatTime(s.lastSeenAt!)}'}',
-                      ].join('\n'),
-                      key: Key('printer-info-${p.name}'),
-                      style: p.active && p.status != 'ready' && p.status != 'unknown'
-                          ? TextStyle(color: Theme.of(context).colorScheme.error)
-                          : null,
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          [
+                            '${p.address} · ${p.deviceId}${p.active ? '' : ' · inactive'}',
+                            _prints(p),
+                            for (final s in p.stations)
+                              '${s.name}: ${s.lastSeenAt == null ? 'never connected' : 'last seen ${formatTime(s.lastSeenAt!)}'}',
+                          ].join('\n'),
+                          key: Key('printer-info-${p.name}'),
+                        ),
+                        if (p.active && _direct)
+                          Text(
+                            'Status: ${p.status}',
+                            key: Key('printer-status-${p.name}'),
+                            style: _statusStyle(context, p.status),
+                          ),
+                      ],
                     ),
                     isThreeLine: true,
                     onTap: () => _openForm(p),
@@ -198,6 +206,35 @@ class _PrintersScreenState extends State<PrintersScreen> {
   }
 }
 
+/// Green for "ready", which is easy to read in light and dark theme; the
+/// error color for a problem; plain for "unknown" (change
+/// redirect-open-tickets, design D7).
+TextStyle? _statusStyle(BuildContext context, String status) => switch (status) {
+  'ready' => TextStyle(color: Colors.green.shade700),
+  'unknown' => null,
+  _ => TextStyle(color: Theme.of(context).colorScheme.error),
+};
+
+/// An address without scheme, trailing slash, and port 80, in lower case, for
+/// comparing (as on the server, design D3).
+String printerHost(String address) {
+  var a = address.trim().toLowerCase().replaceFirst(RegExp(r'^https?://'), '');
+  if (a.endsWith('/')) a = a.substring(0, a.length - 1);
+  return a.endsWith(':80') ? a.substring(0, a.length - 3) : a;
+}
+
+/// Whether [address] is an IPv4 address outside 10.0.0.0/8, 172.16.0.0/12,
+/// and 192.168.0.0/16, as the printer search sees private networks. Host
+/// names are not IPv4 addresses.
+bool isPublicIpv4(String address) {
+  final m = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(:\d+)?$').firstMatch(printerHost(address));
+  if (m == null) return false;
+  final o = [for (var i = 1; i <= 4; i++) int.parse(m.group(i)!)];
+  if (o.any((x) => x > 255)) return false;
+  final private = o[0] == 10 || (o[0] == 172 && o[1] >= 16 && o[1] <= 31) || (o[0] == 192 && o[1] == 168);
+  return !private;
+}
+
 /// "Tickets: Pizza, Dessert · Receipts", or "Prints nothing".
 String _prints(PrinterData p) {
   final parts = [
@@ -209,7 +246,16 @@ String _prints(PrinterData p) {
 }
 
 class _PrinterFormDialog extends StatefulWidget {
-  const _PrinterFormDialog({required this.api, this.printer, required this.receipts, this.address});
+  const _PrinterFormDialog({
+    required this.api,
+    this.printer,
+    required this.printers,
+    required this.receipts,
+    this.address,
+  });
+
+  /// All printers, for the address warnings and the open-ticket targets.
+  final List<PrinterData> printers;
 
   final bool receipts;
 
@@ -241,7 +287,39 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
   @override
   void initState() {
     super.initState();
+    _address.addListener(() => setState(() {}));
     _loadCategories();
+  }
+
+  /// The form fields that show their own server error.
+  static const _formFields = {'name', 'address', 'deviceId', 'categoryIds'};
+
+  /// Asks what happens to the printer's open tickets; null when cancelled
+  /// (change redirect-open-tickets, design D7).
+  Future<OpenTicketsChoice?> _chooseOpenTickets(OpenTicketsRequired asked, {required bool deleting}) {
+    final printer = widget.printer!;
+    return showDialog<OpenTicketsChoice>(
+      context: context,
+      builder: (_) => _OpenTicketsDialog(
+        printer: printer,
+        asked: asked,
+        deleting: deleting,
+        targets: [
+          for (final p in widget.printers)
+            if (p.active && p.id != printer.id) p,
+        ],
+      ),
+    );
+  }
+
+  /// The other printers with the same address.
+  List<PrinterData> get _sameAddress {
+    final host = printerHost(_address.text);
+    if (host.isEmpty) return const [];
+    return [
+      for (final p in widget.printers)
+        if (p.id != widget.printer?.id && printerHost(p.address) == host) p,
+    ];
   }
 
   Future<void> _loadCategories() async {
@@ -252,10 +330,6 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
       if (mounted) setState(() => _error = e.message);
     }
   }
-
-  /// The server refused to delete the printer because it has open tickets;
-  /// offers to deactivate it instead (change delete-printers, design D5).
-  bool _deleteBlocked = false;
 
   Future<void> _delete() async {
     final printer = widget.printer!;
@@ -281,33 +355,28 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
     setState(() {
       _busy = true;
       _error = null;
-      _deleteBlocked = false;
     });
     try {
-      await widget.api.delete(printer.id);
+      OpenTicketsChoice? choice;
+      while (true) {
+        final asked = await widget.api.delete(printer.id, openTickets: choice);
+        if (asked == null) break;
+        if (!mounted) return;
+        choice = await _chooseOpenTickets(asked, deleting: true);
+        if (choice == null) return;
+      }
       if (mounted) Navigator.pop(context, true);
     } on ApiError catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.message;
-          _deleteBlocked = e.status == 409;
-        });
-      }
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _deactivateInstead() async {
-    setState(() => _active = false);
-    await _save();
   }
 
   Future<void> _save() async {
     setState(() {
       _busy = true;
       _error = null;
-      _deleteBlocked = false;
       _fieldErrors = {};
     });
     try {
@@ -322,23 +391,31 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
           active: _active,
         );
       } else {
-        await widget.api.update(
-          widget.printer!.id,
-          name: _name.text.trim(),
-          address: _address.text.trim(),
-          deviceId: _deviceId.text.trim(),
-          printsTickets: _printsTickets,
-          printsReceipts: _printsReceipts,
-          categoryIds: _categoryIds.toList(),
-          active: _active,
-        );
+        OpenTicketsChoice? choice;
+        while (true) {
+          final asked = await widget.api.update(
+            widget.printer!.id,
+            name: _name.text.trim(),
+            address: _address.text.trim(),
+            deviceId: _deviceId.text.trim(),
+            printsTickets: _printsTickets,
+            printsReceipts: _printsReceipts,
+            categoryIds: _categoryIds.toList(),
+            active: _active,
+            openTickets: choice,
+          );
+          if (asked == null) break;
+          if (!mounted) return;
+          choice = await _chooseOpenTickets(asked, deleting: false);
+          if (choice == null) return;
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } on ApiError catch (e) {
       if (mounted) {
         setState(() {
           _fieldErrors = e.fieldErrors;
-          _error = e.fieldErrors.isEmpty ? e.message : null;
+          _error = e.fieldErrors.keys.any(_formFields.contains) ? null : e.message;
         });
       }
     } finally {
@@ -374,6 +451,7 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
                   errorText: _fieldErrors['address'],
                 ),
               ),
+              ..._addressWarnings(context),
               TextField(
                 key: const Key('printer-device-id'),
                 controller: _deviceId,
@@ -420,15 +498,6 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
                   key: const Key('printer-error'),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
-              if (_deleteBlocked && _active)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    key: const Key('printer-delete-deactivate'),
-                    onPressed: _busy ? null : _deactivateInstead,
-                    child: const Text('Deactivate instead'),
-                  ),
-                ),
             ],
           ),
         ),
@@ -449,6 +518,35 @@ class _PrinterFormDialogState extends State<_PrinterFormDialog> {
         ),
       ],
     );
+  }
+
+  /// Warnings that do not prevent saving (change redirect-open-tickets, spec
+  /// "Printer address warnings").
+  List<Widget> _addressWarnings(BuildContext context) {
+    final style = TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12);
+    final same = _sameAddress;
+    return [
+      if (isPublicIpv4(_address.text))
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            'This address is not in a local network. Check for a typo, e.g. 192.1.168.x '
+            'instead of 192.168.1.x.',
+            key: const Key('printer-address-public'),
+            style: style,
+          ),
+        ),
+      if (same.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '${same.map((p) => '"${p.name}"${p.active ? '' : ' (inactive)'}').join(', ')} already '
+            '${same.length == 1 ? 'uses' : 'use'} this address.',
+            key: const Key('printer-address-duplicate'),
+            style: style,
+          ),
+        ),
+    ];
   }
 
   Widget _categoryChips(BuildContext context) {
@@ -647,6 +745,116 @@ class _SearchDialogState extends State<_SearchDialog> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+      ],
+    );
+  }
+}
+
+/// Asks what happens to the open tickets of a printer that is deactivated or
+/// deleted: redirect them to another active printer, pre-selected from the
+/// server's suggestion, or discard them (change redirect-open-tickets, design
+/// D7). Pops with the choice, or null when cancelled.
+class _OpenTicketsDialog extends StatefulWidget {
+  const _OpenTicketsDialog({
+    required this.printer,
+    required this.asked,
+    required this.deleting,
+    required this.targets,
+  });
+
+  final PrinterData printer;
+  final OpenTicketsRequired asked;
+  final bool deleting;
+
+  /// The active printers other than [printer].
+  final List<PrinterData> targets;
+
+  @override
+  State<_OpenTicketsDialog> createState() => _OpenTicketsDialogState();
+}
+
+class _OpenTicketsDialogState extends State<_OpenTicketsDialog> {
+  late int? _target = widget.targets.any((p) => p.id == widget.asked.suggestedTargetId)
+      ? widget.asked.suggestedTargetId
+      : null;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = widget.asked;
+    final name = widget.printer.name;
+    final canRedirect = widget.targets.isNotEmpty;
+    final discardBlocked = widget.deleting && asked.unclear > 0;
+    final small = Theme.of(context).textTheme.bodySmall;
+    return AlertDialog(
+      key: const Key('printer-open-tickets'),
+      title: Text('${widget.deleting ? 'Delete' : 'Deactivate'} $name'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '$name has ${asked.total} open ticket${asked.total == 1 ? '' : 's'}'
+              '${asked.unclear > 0 ? ' (${asked.unclear} unclear)' : ''}. '
+              '${widget.deleting ? 'Before it is deleted' : 'An inactive printer prints nothing, so'}, '
+              'choose what happens to them.',
+              key: const Key('printer-open-tickets-count'),
+            ),
+            const SizedBox(height: 12),
+            if (canRedirect) ...[
+              DropdownButtonFormField<int>(
+                key: const Key('printer-open-tickets-target'),
+                initialValue: _target,
+                decoration: const InputDecoration(labelText: 'Redirect to'),
+                items: [
+                  for (final p in widget.targets)
+                    DropdownMenuItem(value: p.id, child: Text('${p.name} · ${p.address}')),
+                ],
+                onChanged: (v) => setState(() => _target = v),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Redirect: waiting tickets print there with its name and next numbers. Unclear '
+                'tickets move there without printing; its stations ask whether they were printed.',
+                style: small,
+              ),
+            ] else
+              const Text('No other printer is active, so the tickets can only be discarded.'),
+            const SizedBox(height: 8),
+            Text(
+              widget.deleting
+                  ? 'Discard: waiting tickets are marked failed with "printer was deleted".'
+                  : 'Discard: waiting tickets are marked failed with "no active printer". Unclear '
+                        'tickets stay with $name.',
+              style: small,
+            ),
+            if (discardBlocked)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Unclear tickets cannot be discarded: choose a target printer, or resolve them at '
+                  'the station first.',
+                  key: const Key('printer-open-tickets-hint'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        TextButton(
+          key: const Key('printer-open-tickets-discard'),
+          onPressed: discardBlocked ? null : () => Navigator.pop(context, const OpenTicketsChoice.discard()),
+          child: const Text('Discard'),
+        ),
+        if (canRedirect)
+          FilledButton(
+            key: const Key('printer-open-tickets-redirect'),
+            onPressed: _target == null ? null : () => Navigator.pop(context, OpenTicketsChoice.redirect(_target!)),
+            child: const Text('Redirect'),
+          ),
       ],
     );
   }

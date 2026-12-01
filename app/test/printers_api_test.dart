@@ -1,5 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:paynash_pos/admin/printers_api.dart';
+import 'package:paynash_pos/api/api_client.dart';
+import 'package:paynash_pos/auth/token_store.dart';
 
 void main() {
   test('found printers with and without a configured printer and hint parse', () {
@@ -25,5 +31,120 @@ void main() {
     expect(other.hint, 'The device ID is not local_printer');
     expect((off.ready, off.configured), (false, false));
     expect((bar.configured, bar.configuredId, bar.configuredName), (true, 3, 'Bar'));
+  });
+
+  group('open tickets', () {
+    final requests = <http.Request>[];
+    var answer = http.Response('', 204);
+
+    PrintersApi api() {
+      requests.clear();
+      return PrintersApi(
+        ApiClient(
+          baseUrl: 'http://pos',
+          tokenStore: InMemoryTokenStore(),
+          httpClient: MockClient((r) async {
+            requests.add(r);
+            return answer;
+          }),
+        ),
+      );
+    }
+
+    Future<OpenTicketsRequired?> deactivate(
+      PrintersApi api, [
+      OpenTicketsChoice? choice,
+    ]) => api.update(
+      7,
+      name: 'Bar',
+      address: '192.168.1.50',
+      deviceId: 'local_printer',
+      printsTickets: true,
+      printsReceipts: false,
+      categoryIds: const [],
+      active: false,
+      openTickets: choice,
+    );
+
+    test('the 409 open-tickets answer becomes a result', () async {
+      answer = http.Response(
+        jsonEncode({
+          'status': 409,
+          'detail': 'The printer has 4 open tickets (1 unclear)',
+          'code': 'open-tickets',
+          'pending': 3,
+          'unclear': 1,
+          'suggestedTarget': {'id': 9, 'name': 'Kitchen'},
+        }),
+        409,
+      );
+      final asked = await api().delete(7);
+
+      expect(asked, isNotNull);
+      expect((asked!.pending, asked.unclear, asked.total), (3, 1, 4));
+      expect(
+        (asked.suggestedTargetId, asked.suggestedTargetName),
+        (9, 'Kitchen'),
+      );
+
+      answer = http.Response(
+        jsonEncode({
+          'status': 409,
+          'code': 'open-tickets',
+          'pending': 1,
+          'unclear': 0,
+          'suggestedTarget': null,
+        }),
+        409,
+      );
+      final none = await deactivate(api());
+      expect(none!.suggestedTargetId, isNull);
+    });
+
+    test('other errors are thrown', () async {
+      answer = http.Response(
+        jsonEncode({
+          'status': 409,
+          'detail': 'The target printer is not active',
+          'errors': {'target': 'x'},
+        }),
+        409,
+      );
+      await expectLater(
+        api().delete(7, openTickets: const OpenTicketsChoice.redirect(9)),
+        throwsA(isA<ApiError>()),
+      );
+    });
+
+    test('delete sends the choice as query and update in the body', () async {
+      answer = http.Response('', 204);
+      final client = api();
+      expect(
+        await client.delete(
+          7,
+          openTickets: const OpenTicketsChoice.redirect(9),
+        ),
+        isNull,
+      );
+      await client.delete(8, openTickets: const OpenTicketsChoice.discard());
+      await client.delete(10);
+      expect(requests.map((r) => r.url.toString()), [
+        'http://pos/admin/printers/7?openTickets=redirect&target=9',
+        'http://pos/admin/printers/8?openTickets=discard',
+        'http://pos/admin/printers/10',
+      ]);
+
+      answer = http.Response(jsonEncode({}), 200);
+      await deactivate(client, const OpenTicketsChoice.redirect(9));
+      await deactivate(client, const OpenTicketsChoice.discard());
+      await deactivate(client);
+      final bodies = [
+        for (final r in requests.skip(3))
+          jsonDecode(r.body) as Map<String, dynamic>,
+      ];
+      expect(bodies[0]['openTickets'], {'action': 'redirect', 'target': 9});
+      expect(bodies[1]['openTickets'], {'action': 'discard'});
+      expect(bodies[2].containsKey('openTickets'), isFalse);
+    });
   });
 }

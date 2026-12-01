@@ -2,7 +2,6 @@ package ch.paynash.pos.printing;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,6 +11,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -74,7 +74,7 @@ public class PrinterAdminController {
 			@NotBlank @Size(max = 255) @Pattern(regexp = "\\s*(https?://)?[A-Za-z0-9.\\-\\[\\]:]+/?\\s*",
 					message = "Enter an IP address or host name, optionally with port") String address,
 			@Size(max = 60) String deviceId, Boolean printsTickets, Boolean printsReceipts, List<Long> categoryIds,
-			Boolean active) {
+			Boolean active, PrinterService.OpenTicketsChoice openTickets) {
 
 		PrinterService.PrinterInput toInput() {
 			return new PrinterService.PrinterInput(name, address, deviceId, Boolean.TRUE.equals(printsTickets),
@@ -123,20 +123,33 @@ public class PrinterAdminController {
 		return view(service.create(r.toInput()));
 	}
 
+	private static final String OPEN_TICKETS_409 = "Without openTickets, a printer with open tickets (pending, or "
+			+ "unclear and not resolved) answers 409 with code \"open-tickets\", pending, unclear, and suggestedTarget "
+			+ "{id, name} or null (an active printer with the same address, else the one sharing the most categories), "
+			+ "and nothing changes. redirect moves pending tickets to the target with its name and next number, and "
+			+ "unclear tickets unchanged, without sending them. An invalid choice (target missing, inactive, or this "
+			+ "printer; redirect without target; a ticket being printed right now) is also a 409. ";
+
 	@PutMapping("/{id}")
 	@Operation(summary = "Edit, deactivate, or reactivate a printer",
-			description = "Tickets already queued for this printer are still sent to it.")
+			description = "An inactive printer receives nothing. openTickets {action: redirect|discard, target} is "
+					+ "only used when active changes from true to false. " + OPEN_TICKETS_409
+					+ "discard fails pending tickets with \"no active printer\" and keeps unclear ones.")
 	public PrinterView update(@PathVariable long id, @Valid @RequestBody PrinterRequest r) {
-		return view(service.update(id, r.toInput()));
+		return view(service.update(id, r.toInput(), r.openTickets()));
 	}
 
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	@Operation(summary = "Delete a printer",
-			description = "Also a printer that printed before: its tickets keep its name. 409 while it has pending, "
-					+ "printing, or unresolved unclear tickets.")
-	public void delete(@PathVariable long id) {
-		service.delete(id);
+			description = "Also a printer that printed before: its tickets keep its name. openTickets=redirect&target="
+					+ "<id> or openTickets=discard. " + OPEN_TICKETS_409 + "discard fails pending tickets with "
+					+ "\"printer was deleted\" and is rejected while the printer has unresolved unclear tickets.")
+	public void delete(@PathVariable long id, @RequestParam(required = false) String openTickets,
+			@RequestParam(required = false) Long target) {
+		PrinterService.OpenTicketsChoice choice = openTickets == null ? null
+				: new PrinterService.OpenTicketsChoice(PrinterService.OpenTicketsChoice.Action.parse(openTickets), target);
+		service.delete(id, choice);
 		monitor.forget(id);
 	}
 
@@ -163,20 +176,11 @@ public class PrinterAdminController {
 		return new DiscoveryView(result.network(), result.durationMs(), result.printers()
 			.stream()
 			.map(f -> new FoundPrinterView(f.address(), f.state(), f.hint(), configured.stream()
-				.filter(p -> host(p.address()).equals(host(f.address())))
+				.filter(p -> Printer.host(p.address()).equals(Printer.host(f.address())))
 				.findFirst()
 				.map(p -> new ConfiguredPrinterRef(p.id(), p.name()))
 				.orElse(null)))
 			.toList());
-	}
-
-	/** An address without scheme, trailing slash, and default port, for comparing. */
-	static String host(String address) {
-		String a = address.trim().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "");
-		if (a.endsWith("/")) {
-			a = a.substring(0, a.length() - 1);
-		}
-		return a.endsWith(":80") ? a.substring(0, a.length() - 3) : a;
 	}
 
 }
