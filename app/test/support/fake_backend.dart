@@ -27,6 +27,13 @@ class FakeStaff {
 
 /// In-memory stand-in for the backend's auth and staff endpoints.
 class FakeBackend {
+  /// Answered by `GET /installation`; [suspended] answers 503 instead.
+  String businessName = 'Restaurant Bären';
+  bool suspended = false;
+
+  /// False for a hosted installation (change cloud-hosting, design D5).
+  bool directPrinting = true;
+
   final staff = <FakeStaff>[];
   final sessions = <String, FakeStaff>{};
   int _nextId = 1;
@@ -630,6 +637,7 @@ class FakeBackend {
             (p['categoryIds'] as List).contains(c['id']),
       );
       return _json(200, {
+        'directPrinting': directPrinting,
         'printers': [for (final p in printers) _printerJson(p)],
         'unprintedCategories': [
           for (final c in categories)
@@ -996,6 +1004,12 @@ class FakeBackend {
     final path = r.url.path;
     final isJson = r.headers['Content-Type']?.startsWith('application/json') ?? false;
     final body = isJson && r.body.isNotEmpty ? jsonDecode(r.body) as Map<String, dynamic> : null;
+
+    // Business name for the app's code check (change cloud-hosting).
+    if (r.method == 'GET' && path == '/installation') {
+      if (suspended) return _problem(503, 'Not available');
+      return _json(200, {'businessName': businessName});
+    }
 
     if (r.method == 'POST' && path == '/auth/login') {
       final match = staff.where(

@@ -278,6 +278,30 @@ void main() {
       );
     });
 
+    testWidgets('a hosted installation shows that printing needs a device in the restaurant', (
+      tester,
+    ) async {
+      final (app, _, _) = await start(tester, admin: true);
+      app.backend.directPrinting = false;
+      app.backend.addPrinter('Kitchen');
+      await open(tester, 'Printers');
+
+      expect(find.text('Printing needs a device in the restaurant'), findsOneWidget);
+      expect(find.byKey(const Key('printer-search')), findsNothing);
+      expect(find.byKey(const Key('printer-test-Kitchen')), findsNothing);
+      expect(find.byKey(const Key('printer-Kitchen')), findsOneWidget);
+    });
+
+    testWidgets('an on-site installation offers printer search and test print', (tester) async {
+      final (app, _, _) = await start(tester, admin: true);
+      app.backend.addPrinter('Kitchen');
+      await open(tester, 'Printers');
+
+      expect(find.byKey(const Key('printer-needs-device')), findsNothing);
+      expect(find.byKey(const Key('printer-search')), findsOneWidget);
+      expect(find.byKey(const Key('printer-test-Kitchen')), findsOneWidget);
+    });
+
     testWidgets('a failed test print shows the printer error', (tester) async {
       final (app, _, _) = await start(tester, admin: true);
       app.backend.addPrinter('Kitchen');

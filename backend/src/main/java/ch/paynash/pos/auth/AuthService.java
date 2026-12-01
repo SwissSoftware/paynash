@@ -50,15 +50,18 @@ public class AuthService {
 
 	private final SettingsService settings;
 
+	private final LoginAddressLimit addressLimit;
+
 	private final SecureRandom random = new SecureRandom();
 
 	public AuthService(StaffRepository staff, SessionRepository sessions, PinService pins, Clock clock,
-			SettingsService settings) {
+			SettingsService settings, LoginAddressLimit addressLimit) {
 		this.staff = staff;
 		this.sessions = sessions;
 		this.pins = pins;
 		this.clock = clock;
 		this.settings = settings;
+		this.addressLimit = addressLimit;
 	}
 
 	public record LoginResult(String token, Instant expiresAt, Staff staff) {
@@ -66,13 +69,25 @@ public class AuthService {
 
 	/**
 	 * Every failure answers with the same message, so callers cannot tell whether a username exists, is
-	 * deactivated, or is locked. The failed-attempt counter must be committed even though the login fails, so
-	 * {@link ApiException} does not roll back.
+	 * deactivated, or is locked, or whether its address is blocked. The failed-attempt counter must be committed even
+	 * though the login fails, so {@link ApiException} does not roll back. {@code address} is the caller's network
+	 * address; failures from it count toward {@link LoginAddressLimit}.
 	 */
 	@Transactional(noRollbackFor = ApiException.class)
-	public LoginResult login(String username, String pin) {
+	public LoginResult login(String username, String pin, String address) {
 		Instant now = clock.instant();
-		Staff account = verify(username, pin, now, AuthService::invalidCredentials);
+		if (addressLimit.blocked(address, now)) {
+			pins.burnTimeForUnknownUser(pin);
+			throw invalidCredentials();
+		}
+		Staff account;
+		try {
+			account = verify(username, pin, now, AuthService::invalidCredentials);
+		}
+		catch (ApiException ex) {
+			addressLimit.failed(address, now);
+			throw ex;
+		}
 		if (account.role() == Role.STATION && !settings.enabled(Feature.STATIONS)) {
 			// No station view while stations are off (spec staff-access, "Station in a salon").
 			throw new ApiException(HttpStatus.FORBIDDEN, "Station accounts cannot log in while stations are off");

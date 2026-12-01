@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.NotNull;
 
 @RestController
@@ -52,9 +53,12 @@ public class AuthController {
 	@SecurityRequirements
 	@Operation(summary = "Log in with username and PIN",
 			description = "Returns a bearer token valid for 12 hours (24 hours for stations). Any failure answers 401 "
-					+ "\"Invalid credentials\".")
-	public LoginResponse login(@Valid @RequestBody LoginRequest request) {
-		var result = auth.login(request.username(), request.pin());
+					+ "\"Invalid credentials\", also while the caller's address is blocked after 20 failed logins "
+					+ "within 15 minutes.")
+	public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+		// Behind the reverse proxy, the client address comes from X-Forwarded-For via
+		// server.forward-headers-strategy (change cloud-hosting, design D7).
+		var result = auth.login(request.username(), request.pin(), http.getRemoteAddr());
 		return new LoginResponse(result.token(), result.expiresAt(), Me.of(result.staff()));
 	}
 

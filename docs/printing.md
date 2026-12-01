@@ -4,6 +4,10 @@ Production tickets go to two Epson TM-m30III printers: the **kitchen** printer g
 gets drink lines. The backend prints over Epson ePOS-Print (XML over HTTP) in the restaurant LAN, so the server
 running the backend must reach both printers' IP addresses (design D2, D3).
 
+This describes the **on-site** setup. A hosted installation ([cloud-operations.md](cloud-operations.md)) does not
+send tickets to printers, test them, or search for them: tickets stay queued for a device in the restaurant, and the
+Printers screen says "Printing needs a device in the restaurant".
+
 ## Printer setup
 
 Do this once per printer, e.g. after unpacking or after a factory reset.

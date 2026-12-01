@@ -9,7 +9,7 @@ Planning lives in `openspec/changes/add-pos-ordering-system/`.
 |---|---|
 | `backend/` | Java 21, Spring Boot, Maven, Flyway migrations (`src/main/resources/db/migration`) |
 | `app/` | Flutter app (waiter and admin), built for web |
-| `deploy/` | Docker Compose files: `docker-compose.dev.yml` (dev database), `docker-compose.yml` (on-site production with HTTPS and backups) |
+| `deploy/` | Docker Compose files: `docker-compose.dev.yml` (dev database), `docker-compose.yml` (on-site production with HTTPS and backups), `cloud/` (hosted installations of many businesses, `tenant.sh`) |
 | `docs/` | API description (`api/openapi.json`), printer setup (`printing.md`), installation and operations (`operations.md`), setup guides per business template: event and restaurant (`event-setup.md`), salon (`salon-setup.md`), counter sales (`counter-setup.md`) |
 
 ## Local development
@@ -48,6 +48,9 @@ CI (`.github/workflows/ci.yml`) runs the same tests on every push to `main` and 
 
 The on-site server runs `deploy/docker-compose.yml`: Caddy (HTTPS, serves the web app, proxies `/api` to the
 backend), the backend, PostgreSQL, and a daily backup. See [docs/operations.md](docs/operations.md).
+
+Hosted installations (one backend and database per business on a shared server, one subdomain each) run from
+`deploy/cloud/` and are managed with `deploy/cloud/tenant.sh`. See [docs/cloud-operations.md](docs/cloud-operations.md).
 
 ## API
 

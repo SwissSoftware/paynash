@@ -58,3 +58,28 @@ jobs:
         run: flutter test
       - name: Build web
         run: flutter build web --release
+
+  # Hosted setup (change cloud-hosting, task 4.6): two businesses on one server with Caddy's own CA,
+  # HTTPS health, separation, suspend/resume, backup and restore.
+  cloud:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/cloud
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure a throwaway hosted setup
+        run: |
+          cat > .env <<ENV
+          POS_CLOUD_DOMAIN=paynash.test
+          POS_ACME_EMAIL=ci@example.com
+          POS_CADDY_GLOBAL=local_certs
+          POS_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          POS_BACKEND_MEMORY=768m
+          POS_BACKUP_DIR=./backups
+          ENV
+      - name: Self-test
+        run: ./selftest.sh
+      - name: Logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f compose.yml -f compose.tenants.yml logs --tail 200

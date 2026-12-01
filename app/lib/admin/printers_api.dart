@@ -110,9 +110,12 @@ typedef PrinterSearch = ({String network, int durationMs, List<FoundPrinter> pri
 
 /// The printers, and the categories that no active printer with tickets on
 /// prints (information only: printing is opt-in per category).
+/// [directPrinting] is false on a hosted installation: it neither prints nor
+/// tests nor searches for printers itself (change cloud-hosting, design D5).
 typedef PrinterList = ({
   List<PrinterData> printers,
   List<PrinterCategory> unprintedCategories,
+  bool directPrinting,
 });
 
 class PrintersApi {
@@ -131,6 +134,7 @@ class PrintersApi {
         for (final c in json['unprintedCategories'] as List? ?? const [])
           _category(c),
       ],
+      directPrinting: json['directPrinting'] as bool? ?? true,
     );
   }
 

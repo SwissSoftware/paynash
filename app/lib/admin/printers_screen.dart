@@ -29,6 +29,7 @@ class PrintersScreen extends StatefulWidget {
 class _PrintersScreenState extends State<PrintersScreen> {
   List<PrinterData>? _printers;
   List<PrinterCategory> _unprinted = const [];
+  bool _direct = true;
   String? _error;
   int? _testing;
 
@@ -45,6 +46,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
         setState(() {
           _printers = list.printers;
           _unprinted = list.unprintedCategories;
+          _direct = list.directPrinting;
           _error = null;
         });
       }
@@ -114,18 +116,29 @@ class _PrintersScreenState extends State<PrintersScreen> {
           : ListView(
               padding: const EdgeInsets.only(bottom: 88),
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const Key('printer-search'),
-                      onPressed: _search,
-                      icon: const Icon(Icons.wifi_find),
-                      label: const Text('Find printers in the network'),
+                if (_direct)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('printer-search'),
+                        onPressed: _search,
+                        icon: const Icon(Icons.wifi_find),
+                        label: const Text('Find printers in the network'),
+                      ),
+                    ),
+                  )
+                else
+                  const ListTile(
+                    key: Key('printer-needs-device'),
+                    leading: Icon(Icons.info_outline),
+                    title: Text('Printing needs a device in the restaurant'),
+                    subtitle: Text(
+                      'This installation runs in the cloud and cannot reach the printers itself. '
+                      'Tickets wait until a device in the restaurant prints them.',
                     ),
                   ),
-                ),
                 if (_unprinted.isNotEmpty)
                   ListTile(
                     key: const Key('printer-unprinted'),
@@ -154,7 +167,7 @@ class _PrintersScreenState extends State<PrintersScreen> {
                       [
                         '${p.address} · ${p.deviceId}${p.active ? '' : ' · inactive'}',
                         _prints(p),
-                        if (p.active) 'Status: ${p.status}',
+                        if (p.active && _direct) 'Status: ${p.status}',
                         for (final s in p.stations)
                           '${s.name}: ${s.lastSeenAt == null ? 'never connected' : 'last seen ${formatTime(s.lastSeenAt!)}'}',
                       ].join('\n'),
@@ -165,17 +178,19 @@ class _PrintersScreenState extends State<PrintersScreen> {
                     ),
                     isThreeLine: true,
                     onTap: () => _openForm(p),
-                    trailing: TextButton.icon(
-                      key: Key('printer-test-${p.name}'),
-                      onPressed: _testing == null ? () => _test(p) : null,
-                      icon: _testing == p.id
-                          ? const SizedBox.square(
-                              dimension: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.print),
-                      label: const Text('Test print'),
-                    ),
+                    trailing: !_direct
+                        ? null
+                        : TextButton.icon(
+                            key: Key('printer-test-${p.name}'),
+                            onPressed: _testing == null ? () => _test(p) : null,
+                            icon: _testing == p.id
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.print),
+                            label: const Text('Test print'),
+                          ),
                   ),
               ],
             ),

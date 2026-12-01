@@ -34,10 +34,14 @@ public class PrinterAdminController {
 
 	private final PrinterDiscovery discovery;
 
-	public PrinterAdminController(PrinterService service, PrinterStatusMonitor monitor, PrinterDiscovery discovery) {
+	private final DirectPrinting direct;
+
+	public PrinterAdminController(PrinterService service, PrinterStatusMonitor monitor, PrinterDiscovery discovery,
+			DirectPrinting direct) {
 		this.service = service;
 		this.monitor = monitor;
 		this.discovery = discovery;
+		this.direct = direct;
 	}
 
 	/**
@@ -51,8 +55,13 @@ public class PrinterAdminController {
 
 	}
 
-	/** The printers, and the categories no active printer with tickets on prints (shown as information only). */
-	public record PrintersView(List<PrinterView> printers, List<PrinterRepository.CategoryRef> unprintedCategories) {
+	/**
+	 * The printers, and the categories no active printer with tickets on prints (shown as information only).
+	 * {@code directPrinting} is false on a hosted installation: it does not print, test, or search for printers itself
+	 * (change cloud-hosting, design D5).
+	 */
+	public record PrintersView(List<PrinterView> printers, List<PrinterRepository.CategoryRef> unprintedCategories,
+			boolean directPrinting) {
 	}
 
 	private PrinterView view(Printer p) {
@@ -97,9 +106,12 @@ public class PrinterAdminController {
 
 	@GetMapping
 	@Operation(summary = "List all printers",
-			description = "unprintedCategories are the categories no active printer with tickets on prints.")
+			description = "unprintedCategories are the categories no active printer with tickets on prints. "
+					+ "directPrinting false: a hosted installation that keeps tickets queued for a device in the "
+					+ "restaurant and rejects test prints and printer searches.")
 	public PrintersView list() {
-		return new PrintersView(service.list().stream().map(this::view).toList(), service.unprintedCategories());
+		return new PrintersView(service.list().stream().map(this::view).toList(), service.unprintedCategories(),
+				direct.enabled());
 	}
 
 	@PostMapping
@@ -129,8 +141,10 @@ public class PrinterAdminController {
 	}
 
 	@PostMapping("/{id}/test")
-	@Operation(summary = "Print a test ticket now and report whether it worked")
+	@Operation(summary = "Print a test ticket now and report whether it worked",
+			description = "409 on a hosted installation (directPrinting false).")
 	public TestPrintView testPrint(@PathVariable long id) {
+		direct.require(DirectPrinting.TEST_PRINT_OFF);
 		EposClient.Result result = service.testPrint(id);
 		return new TestPrintView(result instanceof EposClient.Result.Printed, result.error());
 	}
@@ -138,8 +152,10 @@ public class PrinterAdminController {
 	@PostMapping("/discover")
 	@Operation(summary = "Search a network for Epson printers",
 			description = "Probes the addresses .1 to .254 of one private /24 network over ePOS-Print without printing. "
-					+ "Without network, the network of the calling device is searched. 409 while a search is running.")
+					+ "Without network, the network of the calling device is searched. 409 while a search is running "
+					+ "and on a hosted installation (directPrinting false).")
 	public DiscoveryView discover(@RequestBody(required = false) DiscoverRequest r, HttpServletRequest request) {
+		direct.require(DirectPrinting.SEARCH_OFF);
 		String network = DiscoveryNetwork.resolve(r == null ? null : r.network(), request.getHeader("X-Forwarded-For"),
 				request.getRemoteAddr());
 		PrinterDiscovery.Result result = discovery.search(network);
