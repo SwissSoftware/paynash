@@ -45,6 +45,33 @@ class IssueInvoiceTest extends InvoiceTestSupport {
 			.andExpect(jsonPath("$.invoice.status").value("open"));
 	}
 
+	// --- logo snapshot (change add-business-logo, 3.1)
+
+	@Test
+	void newInvoiceStoresTheLogoAndTheReceiptSwitch() throws Exception {
+		jdbc.sql("UPDATE installation_settings SET logo_ref = ?, logo_on_receipts = TRUE")
+			.param("0123456789abcdef0123456789abcdef.png")
+			.update();
+		long invoice = issued(confirm(laura, line(facial, 1)));
+		assertThat(jdbc.sql("SELECT business ->> 'logoRef' FROM invoice WHERE id = ?").param(invoice)
+			.query(String.class).single()).isEqualTo("0123456789abcdef0123456789abcdef.png");
+		assertThat(jdbc.sql("SELECT (business ->> 'logoOnReceipts')::boolean FROM invoice WHERE id = ?").param(invoice)
+			.query(Boolean.class).single()).isTrue();
+	}
+
+	@Test
+	void invoiceWithoutLogoKeysReadsAsNoLogo() throws Exception {
+		long invoice = issued(confirm(laura, line(facial, 1)));
+		jdbc.sql("UPDATE invoice SET business = business - 'logoRef' - 'logoOnReceipts' WHERE id = ?")
+			.param(invoice)
+			.update();
+		as(staff, get("/invoices/" + invoice)).andExpect(status().isOk())
+			.andExpect(jsonPath("$.business.name").value("Kosmetik Aurora"))
+			.andExpect(jsonPath("$.business.logoRef").doesNotExist())
+			.andExpect(jsonPath("$.business.logoOnReceipts").value(false));
+		as(staff, get("/invoices/" + invoice + "/pdf")).andExpect(status().isOk());
+	}
+
 	@Test
 	void cancelledLinesAreNotInvoiced() throws Exception {
 		long order = confirm(laura, line(facial, 1), line(tint, 1));
@@ -151,7 +178,7 @@ class IssueInvoiceTest extends InvoiceTestSupport {
 		String before = as(staff, get("/invoices/" + invoice)).andReturn().getResponse().getContentAsString();
 
 		settingsService.updateDetails(new SettingsService.DetailsInput("Aurora Beauty", "Marktgasse 9", "3011",
-				"Bern", null, null, null, null, null, true, "CHE-116.281.710 MWST"));
+				"Bern", null, null, null, null, null, true, "CHE-116.281.710 MWST", null, null));
 		as(staff, put("/customers/" + laura).contentType(MediaType.APPLICATION_JSON)
 			.content(json("firstName", "Laura", "lastName", "Meier-Keller", "street", "Neuweg 2", "postalCode", "3000",
 					"city", "Bern")))

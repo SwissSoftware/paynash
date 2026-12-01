@@ -14,7 +14,7 @@ class ReceiptRenderingTest {
 	private final ReceiptRenderer renderer = new ReceiptRenderer(ZoneId.of("Europe/Zurich"));
 
 	private static final Invoice.Business BUSINESS = new Invoice.Business("Kosmetik Aurora", "Bahnhofstrasse 1",
-			"3000", "Bern", "031 123 45 67", null, null, "CH9300762011623852957", "Aurora GmbH");
+			"3000", "Bern", "031 123 45 67", null, null, "CH9300762011623852957", "Aurora GmbH", null, false);
 
 	private static final Invoice.CustomerCopy LAURA = new Invoice.CustomerCopy(42, "Laura Meier", "Bahnhofstrasse 5",
 			"3000", "Bern");
@@ -85,6 +85,42 @@ class ReceiptRenderingTest {
 		String text = renderer.render(invoice(false, Invoice.Status.CANCELLED), true).encode();
 		assertThat(text).startsWith("# *** KOPIE ***\n# *** STORNIERT ***\n# Kosmetik Aurora\n");
 		assertThat(text).contains("  Storniert am 14.11.2026\n  Grund: wrong service\n");
+	}
+
+	// --- logo (change add-business-logo)
+
+	private static final String LOGO = "0123456789abcdef0123456789abcdef.png";
+
+	@Test
+	void logoOnReceiptsPrintsTheLogoFirstAfterTheBanners() {
+		Invoice invoice = withBusiness(invoice(false, Invoice.Status.CANCELLED), LOGO, true);
+		assertThat(renderer.render(invoice, false).encode()).startsWith("# *** STORNIERT ***\n@ " + LOGO
+				+ "\n# Kosmetik Aurora\n");
+		assertThat(renderer.render(invoice, true).encode())
+			.startsWith("# *** KOPIE ***\n# *** STORNIERT ***\n@ " + LOGO + "\n# Kosmetik Aurora\n");
+		assertThat(renderer.render(withBusiness(invoice(false, Invoice.Status.OPEN), LOGO, true), false).encode())
+			.startsWith("@ " + LOGO + "\n# Kosmetik Aurora\n");
+	}
+
+	@Test
+	void logoIsNotPrintedWhileLogoOnReceiptsIsOff() {
+		String text = renderer.render(withBusiness(invoice(false, Invoice.Status.OPEN), LOGO, false), false).encode();
+		assertThat(text).startsWith("# Kosmetik Aurora\n").doesNotContain("@ ");
+	}
+
+	@Test
+	void logoOnReceiptsWithoutLogoPrintsNoLogo() {
+		String text = renderer.render(withBusiness(invoice(false, Invoice.Status.OPEN), null, true), false).encode();
+		assertThat(text).isEqualTo(renderer.render(invoice(false, Invoice.Status.OPEN), false).encode());
+	}
+
+	private static Invoice withBusiness(Invoice i, String logoRef, boolean logoOnReceipts) {
+		var b = i.business();
+		var business = new Invoice.Business(b.name(), b.street(), b.postalCode(), b.city(), b.phone(), b.email(),
+				b.website(), b.iban(), b.accountHolder(), logoRef, logoOnReceipts);
+		return new Invoice(i.id(), i.number(), i.orderId(), i.customerId(), i.invoiceDate(), i.issuedAt(),
+				i.issuedByName(), business, i.customer(), i.vatEnabled(), i.vatUid(), i.totalRappen(), i.status(),
+				i.cancelledAt(), i.cancelledByName(), i.cancelReason(), i.lines(), i.vat(), i.payments());
 	}
 
 	@Test

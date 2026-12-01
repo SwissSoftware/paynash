@@ -103,7 +103,8 @@ public abstract class IntegrationTest {
 				    feature_customers = FALSE, feature_invoices = FALSE, feature_sales_report = FALSE,
 				    term_waiter = 'Waiter', term_items = 'Menu', term_send = 'Send', business_name = NULL, street = NULL,
 				    postal_code = NULL, city = NULL, phone = NULL, email = NULL, website = NULL, iban = NULL,
-				    account_holder = NULL, vat_enabled = FALSE, vat_uid = NULL""").update();
+				    account_holder = NULL, vat_enabled = FALSE, vat_uid = NULL, logo_ref = NULL,
+				    logo_on_receipts = FALSE, logo_on_tickets = FALSE""").update();
 		settingsService.clearCache();
 		jdbc.sql("DELETE FROM dining_table").update();
 		jdbc.sql("DELETE FROM table_group").update();

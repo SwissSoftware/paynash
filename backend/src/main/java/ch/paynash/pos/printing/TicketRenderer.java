@@ -33,9 +33,12 @@ public class TicketRenderer {
 		this.zone = zone;
 	}
 
-	/** The ticket for the lines of a sent order that go to one printer. */
-	public Ticket order(Order order, List<OrderLine> lines) {
-		var t = Ticket.builder()
+	/**
+	 * The ticket for the lines of a sent order that go to one printer. {@code logoRef} is the logo to print first, or
+	 * null; once numbered, it sits directly below the ticket number (change add-business-logo, design D6).
+	 */
+	public Ticket order(Order order, List<OrderLine> lines, String logoRef) {
+		var t = logo(Ticket.builder(), logoRef)
 			.large("Table " + order.tableLabel())
 			.large("Order " + order.id())
 			.large(order.sentByName())
@@ -47,10 +50,10 @@ public class TicketRenderer {
 
 	/**
 	 * A cancellation ticket for one printer: a single cancelled line, or all of the printer's lines that a void
-	 * cancelled.
+	 * cancelled. {@code logoRef} as for {@link #order}.
 	 */
-	public Ticket storno(Order order, List<OrderLine> lines, String reason, boolean orderVoided) {
-		var t = Ticket.builder()
+	public Ticket storno(Order order, List<OrderLine> lines, String reason, boolean orderVoided, String logoRef) {
+		var t = logo(Ticket.builder(), logoRef)
 			.large("*** STORNO ***")
 			.large("Table " + order.tableLabel())
 			.large("Order " + order.id() + (orderVoided ? " voided" : ""))
@@ -60,9 +63,12 @@ public class TicketRenderer {
 		return t.separator().large("Reason: " + reason).build();
 	}
 
-	/** Says what the printer prints: the categories of its tickets and/or receipts (design D8). */
-	public Ticket testTicket(Printer printer, List<PrinterRepository.CategoryRef> categories) {
-		var t = Ticket.builder().large("Test print").large(printer.name()).large(format(clock.instant())).separator();
+	/**
+	 * Says what the printer prints: the categories of its tickets and/or receipts (design D8). {@code logoRef} is
+	 * printed first so admins can check the logo quality, or null.
+	 */
+	public Ticket testTicket(Printer printer, List<PrinterRepository.CategoryRef> categories, String logoRef) {
+		var t = logo(Ticket.builder(), logoRef).large("Test print").large(printer.name()).large(format(clock.instant())).separator();
 		if (printer.printsTickets()) {
 			t.normal("Prints tickets: " + (categories.isEmpty() ? "no categories"
 					: String.join(", ", categories.stream().map(PrinterRepository.CategoryRef::name).toList())));
@@ -74,6 +80,10 @@ public class TicketRenderer {
 			t.normal("Prints nothing (tickets and receipts are off)");
 		}
 		return t.normal("Umlauts: ä ö ü Ä Ö Ü é è à ç").build();
+	}
+
+	private static Ticket.Builder logo(Ticket.Builder t, String logoRef) {
+		return logoRef == null ? t : t.image(logoRef);
 	}
 
 	private static void lines(Ticket.Builder t, List<OrderLine> lines) {

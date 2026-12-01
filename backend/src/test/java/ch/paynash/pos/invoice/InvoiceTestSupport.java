@@ -47,7 +47,7 @@ abstract class InvoiceTestSupport extends IntegrationTest {
 
 	protected static SettingsService.DetailsInput details(boolean vat, String uid) {
 		return new SettingsService.DetailsInput("Kosmetik Aurora", "Bahnhofstrasse 1", "3000", "Bern",
-				"031 123 45 67", "info@aurora.ch", null, "CH93 0076 2011 6238 5295 7", "Aurora GmbH", vat, uid);
+				"031 123 45 67", "info@aurora.ch", null, "CH93 0076 2011 6238 5295 7", "Aurora GmbH", vat, uid, null, null);
 	}
 
 	protected ResultActions as(String token, MockHttpServletRequestBuilder request) throws Exception {

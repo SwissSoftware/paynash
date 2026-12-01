@@ -1,5 +1,6 @@
 package ch.paynash.pos.printing;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.StringReader;
 import java.net.ConnectException;
@@ -15,16 +16,25 @@ import java.net.http.HttpTimeoutException;
 import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
+import javax.imageio.ImageIO;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
+
+import ch.paynash.pos.settings.LogoStore;
 
 /**
  * Sends a ticket to an Epson printer with ePOS-Print XML over HTTP (design D3): {@code POST
@@ -33,6 +43,8 @@ import org.xml.sax.InputSource;
  */
 @Component
 public class EposClient {
+
+	private static final Logger log = LoggerFactory.getLogger(EposClient.class);
 
 	/**
 	 * What happened to a ticket (design D1). {@link NotPrinted}: the printer certainly printed nothing and will be able
@@ -94,11 +106,17 @@ public class EposClient {
 
 	private final Duration connectTimeout;
 
+	private final LogoStore logos;
+
+	/** Rasters by logo reference; files are content-addressed and never change, so entries stay valid. */
+	private final Map<String, MonoRaster> rasters = new ConcurrentHashMap<>();
+
 	public EposClient(@Value("${pos.printing.connect-timeout:3s}") Duration connectTimeout,
-			@Value("${pos.printing.epos-timeout:10s}") Duration eposTimeout) {
+			@Value("${pos.printing.epos-timeout:10s}") Duration eposTimeout, LogoStore logos) {
 		this.http = httpClient(connectTimeout);
 		this.eposTimeout = eposTimeout;
 		this.connectTimeout = connectTimeout;
+		this.logos = logos;
 	}
 
 	/** An HTTP client that Epson's web server answers; shared with the printer search (add-printer-discovery). */
@@ -133,7 +151,7 @@ public class EposClient {
 			.timeout(eposTimeout.plus(eposTimeout.dividedBy(2)))
 			.header("Content-Type", "text/xml; charset=utf-8")
 			.header("SOAPAction", "\"\"")
-			.POST(HttpRequest.BodyPublishers.ofString(envelope(ticket), StandardCharsets.UTF_8))
+			.POST(HttpRequest.BodyPublishers.ofString(envelope(ticket, this::raster), StandardCharsets.UTF_8))
 			.build();
 		HttpResponse<String> response;
 		try {
@@ -207,8 +225,48 @@ public class EposClient {
 			<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"></epos-print>\
 			</s:Body></s:Envelope>""";
 
-	/** The ePOS-Print document: text rows, large rows in double width and height, then feed and cut. */
+	/**
+	 * The logo as a mono raster, computed when the job is sent (design D6). Empty, with a warning, if the file is
+	 * missing or unreadable; the ticket then prints without it (design D4).
+	 */
+	Optional<MonoRaster> raster(String ref) {
+		MonoRaster cached = rasters.get(ref);
+		if (cached != null) {
+			return Optional.of(cached);
+		}
+		byte[] png = logos.read(ref).orElse(null);
+		if (png == null) {
+			log.warn("Logo {} is missing; printing the ticket without it", ref);
+			return Optional.empty();
+		}
+		try {
+			var image = ImageIO.read(new ByteArrayInputStream(png));
+			if (image == null) {
+				throw new IOException("not an image");
+			}
+			MonoRaster raster = MonoRaster.of(image);
+			if (rasters.size() >= 8) {
+				rasters.clear();
+			}
+			rasters.put(ref, raster);
+			return Optional.of(raster);
+		}
+		catch (IOException | RuntimeException ex) {
+			log.warn("Logo {} cannot be read; printing the ticket without it", ref, ex);
+			return Optional.empty();
+		}
+	}
+
+	/** The ePOS-Print document of a ticket without image rows (they are skipped). */
 	static String envelope(Ticket ticket) {
+		return envelope(ticket, ref -> Optional.empty());
+	}
+
+	/**
+	 * The ePOS-Print document: text rows, large rows in double width and height, image rows as a centered mono
+	 * raster (skipped when {@code rasters} has none), then feed and cut.
+	 */
+	static String envelope(Ticket ticket, Function<String, Optional<MonoRaster>> rasters) {
 		var sb = new StringBuilder("""
 				<?xml version="1.0" encoding="utf-8"?>
 				<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>\
@@ -216,6 +274,10 @@ public class EposClient {
 				<text lang="en" smooth="true"/>""");
 		Boolean large = null;
 		for (Ticket.Row row : ticket.rows()) {
+			if (row.isImage()) {
+				rasters.apply(row.imageRef()).ifPresent(r -> image(sb, r));
+				continue;
+			}
 			if (large == null || large != row.large()) {
 				large = row.large();
 				sb.append("<text dw=\"").append(large).append("\" dh=\"").append(large).append("\"/>");
@@ -223,6 +285,16 @@ public class EposClient {
 			sb.append("<text>").append(escape(row.text())).append("&#10;</text>");
 		}
 		return sb.append("<feed line=\"3\"/><cut type=\"feed\"/></epos-print></s:Body></s:Envelope>").toString();
+	}
+
+	private static void image(StringBuilder sb, MonoRaster raster) {
+		sb.append("<image width=\"")
+			.append(raster.width())
+			.append("\" height=\"")
+			.append(raster.height())
+			.append("\" color=\"color_1\" mode=\"mono\" align=\"center\">")
+			.append(Base64.getEncoder().encodeToString(raster.data()))
+			.append("</image>");
 	}
 
 	private static String escape(String s) {

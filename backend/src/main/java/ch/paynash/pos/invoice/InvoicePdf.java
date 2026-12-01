@@ -10,6 +10,7 @@ import java.util.List;
 import org.openpdf.text.Document;
 import org.openpdf.text.Element;
 import org.openpdf.text.Font;
+import org.openpdf.text.Image;
 import org.openpdf.text.PageSize;
 import org.openpdf.text.Paragraph;
 import org.openpdf.text.Phrase;
@@ -19,11 +20,14 @@ import org.openpdf.text.pdf.ColumnText;
 import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import org.openpdf.text.pdf.PdfWriter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import ch.paynash.pos.common.Money;
 import ch.paynash.pos.common.VatRates;
+import ch.paynash.pos.settings.LogoStore;
 
 /**
  * The invoice as an A4 PDF in German (spec invoicing, "A4 invoice as PDF"; add-salon-mode design D9). Created on
@@ -33,6 +37,8 @@ import ch.paynash.pos.common.VatRates;
 @Component
 public class InvoicePdf {
 
+	private static final Logger log = LoggerFactory.getLogger(InvoicePdf.class);
+
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
 	private static final float MARGIN = Utilities.millimetersToPoints(20);
@@ -40,14 +46,27 @@ public class InvoicePdf {
 	/** Where the content of the first page starts, below the envelope window. */
 	private static final float BODY_TOP = Utilities.millimetersToPoints(95);
 
+	/** The logo box, top left (change add-business-logo, design D5). */
+	static final float LOGO_TOP_MM = 20;
+
+	static final float LOGO_MAX_WIDTH_MM = 60;
+
+	static final float LOGO_MAX_HEIGHT_MM = 20;
+
+	/** Gap between the logo and the sender block. */
+	private static final float LOGO_GAP_MM = 3;
+
 	private static final Color GREY = new Color(0x60, 0x60, 0x60);
 
 	private static final Color RED = new Color(0xB0, 0x00, 0x20);
 
 	private final ZoneId zone;
 
-	public InvoicePdf(@Value("${pos.time-zone}") ZoneId zone) {
+	private final LogoStore logos;
+
+	public InvoicePdf(@Value("${pos.time-zone}") ZoneId zone, LogoStore logos) {
 		this.zone = zone;
+		this.logos = logos;
 	}
 
 	public static String fileName(Invoice invoice) {
@@ -68,15 +87,27 @@ public class InvoicePdf {
 		Font small = font(false, 8, GREY);
 		Font bold = font(true, 10, null);
 
-		// Sender block, top left.
+		// Logo, top left, if the invoice was issued with one; the sender block moves below it (design D5).
 		Invoice.Business b = invoice.business();
+		float senderTopMm = 20;
+		Image logo = logo(invoice);
+		if (logo != null) {
+			logo.scaleToFit(Utilities.millimetersToPoints(LOGO_MAX_WIDTH_MM),
+					Utilities.millimetersToPoints(LOGO_MAX_HEIGHT_MM));
+			float top = PageSize.A4.getHeight() - Utilities.millimetersToPoints(LOGO_TOP_MM);
+			logo.setAbsolutePosition(MARGIN, top - logo.getScaledHeight());
+			writer.getDirectContent().addImage(logo);
+			senderTopMm = LOGO_TOP_MM + Utilities.pointsToMillimeters(logo.getScaledHeight()) + LOGO_GAP_MM;
+		}
+
+		// Sender block, top left.
 		var sender = new Phrase();
 		sender.add(new Phrase(b.name() + "\n", font(true, 12, null)));
 		sender.add(new Phrase(b.street() + "\n" + b.postalCode() + " " + b.city() + "\n", normal));
 		for (String contact : contacts(b)) {
 			sender.add(new Phrase(contact + "\n", small));
 		}
-		place(writer, sender, MARGIN, 20, 95, 40);
+		place(writer, sender, MARGIN, senderTopMm, 95, 40);
 
 		// Recipient in the envelope window; left empty for an invoice without customer (design D3).
 		Invoice.CustomerCopy c = invoice.customer();
@@ -121,6 +152,26 @@ public class InvoicePdf {
 
 		doc.close();
 		return out.toByteArray();
+	}
+
+	/** The logo of the invoice, or null if it has none or the file is missing (design D4: never fail). */
+	private Image logo(Invoice invoice) {
+		String ref = invoice.business().logoRef();
+		if (ref == null) {
+			return null;
+		}
+		byte[] png = logos.read(ref).orElse(null);
+		if (png == null) {
+			log.warn("Logo {} of invoice {} is missing; rendering the PDF without it", ref, invoice.number());
+			return null;
+		}
+		try {
+			return Image.getInstance(png);
+		}
+		catch (Exception ex) {
+			log.warn("Logo {} of invoice {} cannot be read; rendering the PDF without it", ref, invoice.number(), ex);
+			return null;
+		}
 	}
 
 	private static PdfPTable lines(Invoice invoice, Font normal, Font small, Font bold) {

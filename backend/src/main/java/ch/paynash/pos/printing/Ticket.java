@@ -4,19 +4,42 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A rendered ticket: rows of text, each printed large (double width and height) or normal. Stored in
- * {@code print_job.content} as one row per line, large rows prefixed with "# " and normal rows with two spaces, so a
+ * A rendered ticket: rows of text, each printed large (double width and height) or normal, and image rows that print
+ * the company logo. Stored in {@code print_job.content} as one row per line, large rows prefixed with "# ", normal
+ * rows with two spaces, and image rows as "@ " plus the logo reference (change add-business-logo, design D6), so a
  * reprint prints exactly the same and the stored text is readable.
  */
 public record Ticket(List<Row> rows) {
 
-	public record Row(boolean large, String text) {
+	/** A text row, or an image row when {@code imageRef} is set (then {@code text} is empty). */
+	public record Row(boolean large, String text, String imageRef) {
+
+		public Row(boolean large, String text) {
+			this(large, text, null);
+		}
+
+		/** A row that prints the logo with this reference. */
+		public static Row image(String imageRef) {
+			return new Row(false, "", imageRef);
+		}
+
+		public boolean isImage() {
+			return imageRef != null;
+		}
+
 	}
+
+	private static final String IMAGE_PREFIX = "@ ";
 
 	public static Ticket decode(String content) {
 		List<Row> rows = new ArrayList<>();
 		for (String line : content.split("\n", -1)) {
-			rows.add(new Row(line.startsWith("# "), line.length() >= 2 ? line.substring(2) : ""));
+			if (line.startsWith(IMAGE_PREFIX)) {
+				rows.add(Row.image(line.substring(IMAGE_PREFIX.length())));
+			}
+			else {
+				rows.add(new Row(line.startsWith("# "), line.length() >= 2 ? line.substring(2) : ""));
+			}
 		}
 		return new Ticket(rows);
 	}
@@ -27,7 +50,12 @@ public record Ticket(List<Row> rows) {
 			if (!sb.isEmpty()) {
 				sb.append('\n');
 			}
-			sb.append(row.large() ? "# " : "  ").append(row.text());
+			if (row.isImage()) {
+				sb.append(IMAGE_PREFIX).append(row.imageRef());
+			}
+			else {
+				sb.append(row.large() ? "# " : "  ").append(row.text());
+			}
 		}
 		return sb.toString();
 	}
@@ -74,6 +102,12 @@ public record Ticket(List<Row> rows) {
 
 		public Builder normal(String text) {
 			rows.add(new Row(false, text));
+			return this;
+		}
+
+		/** A logo row (design D6). */
+		public Builder image(String imageRef) {
+			rows.add(Row.image(imageRef));
 			return this;
 		}
 

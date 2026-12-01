@@ -2,20 +2,38 @@ package ch.paynash.pos.printing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import ch.paynash.pos.printing.EposClient.Result;
+import ch.paynash.pos.settings.LogoStore;
 import ch.paynash.pos.support.FakeEposPrinter;
+import ch.paynash.pos.support.TestImages;
 
 /** The ePOS-Print document and how printer answers are understood (design D3). */
 class EposClientTest {
 
-	private final EposClient client = new EposClient(Duration.ofSeconds(1), Duration.ofMillis(400));
+	@TempDir
+	static Path imageDir;
+
+	private static LogoStore logos;
+
+	private final EposClient client = new EposClient(Duration.ofSeconds(1), Duration.ofMillis(400), logos());
+
+	private static LogoStore logos() {
+		if (logos == null) {
+			logos = new LogoStore(imageDir);
+		}
+		return logos;
+	}
 
 	private static Printer printer(String address) {
 		return new Printer(1, "Bar", address, "local_printer", true, false, true);
@@ -127,6 +145,54 @@ class EposClientTest {
 
 			assertThat(client.print(printer(fake.address()), ticket()))
 				.isEqualTo(new Result.Unclear("printer answered HTTP 500" + EposClient.CHECK));
+		}
+	}
+
+	// --- logo (change add-business-logo, design D6)
+
+	private static final Pattern IMAGE = Pattern.compile(
+			"<image width=\"(\\d+)\" height=\"(\\d+)\" color=\"color_1\" mode=\"mono\" align=\"center\">([A-Za-z0-9+/=]+)</image>");
+
+	@Test
+	void imageRowBecomesAMonoRasterOfAtMost384x200Dots() {
+		String ref = logos().store(TestImages.png(1000, 250));
+		var ticket = Ticket.builder().image(ref).large("Kosmetik Aurora").build();
+
+		String xml = EposClient.envelope(ticket, client::raster);
+		var m = IMAGE.matcher(xml);
+		assertThat(m.find()).isTrue();
+		int w = Integer.parseInt(m.group(1));
+		int h = Integer.parseInt(m.group(2));
+		assertThat(w).isEqualTo(384);
+		assertThat(h).isEqualTo(96);
+		assertThat(Base64.getDecoder().decode(m.group(3))).hasSize((w + 7) / 8 * h);
+		assertThat(xml.indexOf("<image")).isLessThan(xml.indexOf("<text>Kosmetik Aurora"));
+	}
+
+	@Test
+	void tallLogoIsLimitedTo200DotsHigh() {
+		String ref = logos().store(TestImages.png(300, 900));
+		var m = IMAGE.matcher(EposClient.envelope(Ticket.builder().image(ref).build(), client::raster));
+		assertThat(m.find()).isTrue();
+		assertThat(m.group(1)).isEqualTo("67");
+		assertThat(m.group(2)).isEqualTo("200");
+		assertThat(Base64.getDecoder().decode(m.group(3))).hasSize(9 * 200);
+	}
+
+	@Test
+	void missingLogoFileIsSkipped() {
+		var ticket = Ticket.builder().image("0123456789abcdef0123456789abcdef.png").large("Table 1").build();
+		String xml = EposClient.envelope(ticket, client::raster);
+		assertThat(xml).doesNotContain("<image").contains("<text>Table 1&#10;</text>");
+	}
+
+	@Test
+	void receiptWithLogoIsAcceptedByThePrinter() throws Exception {
+		String ref = logos().store(TestImages.png(500, 200));
+		var receipt = Ticket.builder().image(ref).large("Kosmetik Aurora").normal("Bahnhofstrasse 1").build();
+		try (var fake = new FakeEposPrinter()) {
+			assertThat(client.print(printer(fake.address()), receipt)).isInstanceOf(Result.Printed.class);
+			assertThat(fake.printedTickets()).singleElement().satisfies(r -> assertThat(r).contains("<image width=\"384\""));
 		}
 	}
 

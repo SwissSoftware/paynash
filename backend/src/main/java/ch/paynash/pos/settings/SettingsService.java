@@ -30,11 +30,14 @@ public class SettingsService {
 
 	private final Clock clock;
 
+	private final LogoStore logos;
+
 	private volatile Set<Feature> cachedFeatures;
 
-	public SettingsService(SettingsRepository repository, Clock clock) {
+	public SettingsService(SettingsRepository repository, Clock clock, LogoStore logos) {
 		this.repository = repository;
 		this.clock = clock;
+		this.logos = logos;
 	}
 
 	public Settings get() {
@@ -67,9 +70,13 @@ public class SettingsService {
 		cachedFeatures = null;
 	}
 
-	/** The input of {@link #updateDetails}; blank strings count as not set. */
+	/**
+	 * The input of {@link #updateDetails}; blank strings count as not set. A null {@code logoOnReceipts} or
+	 * {@code logoOnTickets} keeps the current value, so older apps do not reset them (change add-business-logo, D2).
+	 */
 	public record DetailsInput(String businessName, String street, String postalCode, String city, String phone,
-			String email, String website, String iban, String accountHolder, boolean vatEnabled, String vatUid) {
+			String email, String website, String iban, String accountHolder, boolean vatEnabled, String vatUid,
+			Boolean logoOnReceipts, Boolean logoOnTickets) {
 	}
 
 	@Transactional
@@ -124,7 +131,29 @@ public class SettingsService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "Validation failed", errors);
 		}
 		repository.updateDetails(new Settings(current.features(), current.template(), current.terms(), name, street,
-				postalCode, city, phone, email, website, iban, accountHolder, in.vatEnabled(), uid), clock.instant());
+				postalCode, city, phone, email, website, iban, accountHolder, in.vatEnabled(), uid, current.logoRef(),
+				in.logoOnReceipts() != null ? in.logoOnReceipts() : current.logoOnReceipts(),
+				in.logoOnTickets() != null ? in.logoOnTickets() : current.logoOnTickets()), clock.instant());
+		return repository.get();
+	}
+
+	/**
+	 * Stores the uploaded logo, then points the settings at it (change add-business-logo, design D2). A rejected file
+	 * throws before the row is touched, so the current logo stays. The old file is kept (design D4).
+	 */
+	@Transactional
+	public Settings replaceLogo(byte[] upload) {
+		String ref = logos.store(upload);
+		repository.lockForUpdate();
+		repository.updateLogoRef(ref, clock.instant());
+		return repository.get();
+	}
+
+	/** Clears the logo for future invoices and tickets; the file stays on disk (design D4). */
+	@Transactional
+	public Settings removeLogo() {
+		repository.lockForUpdate();
+		repository.updateLogoRef(null, clock.instant());
 		return repository.get();
 	}
 

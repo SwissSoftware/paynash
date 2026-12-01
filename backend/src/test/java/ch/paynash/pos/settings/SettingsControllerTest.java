@@ -1,12 +1,15 @@
 package ch.paynash.pos.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -16,11 +19,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.jayway.jsonpath.JsonPath;
+
 import ch.paynash.pos.staff.Role;
 import ch.paynash.pos.support.IntegrationTest;
+import ch.paynash.pos.support.TestImages;
 
 /** Business details (spec venue-mode) and features, templates, terms (spec business-features). */
 class SettingsControllerTest extends IntegrationTest {
@@ -259,6 +266,87 @@ class SettingsControllerTest extends IntegrationTest {
 		release.countDown();
 		send.get(5, TimeUnit.SECONDS);
 		assertThat(change.get(5, TimeUnit.SECONDS).template()).isEqualTo(Template.SALON);
+	}
+
+	@Test
+	void adminUploadsReplacesAndRemovesTheLogoAndOldFilesStay() throws Exception {
+		String admin = adminToken();
+		String first = logoUrl(uploadLogo(admin, TestImages.image(400, 200, "png")).andExpect(status().isOk()));
+		assertThat(first).matches("/logos/[0-9a-f]{32}\\.png");
+		mvc.perform(get("/settings").header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+			.andExpect(jsonPath("$.logoUrl").value(first))
+			.andExpect(jsonPath("$.logoOnReceipts").value(false))
+			.andExpect(jsonPath("$.logoOnTickets").value(false));
+
+		String second = logoUrl(uploadLogo(admin, TestImages.image(300, 300, "jpg")).andExpect(status().isOk()));
+		assertThat(second).isNotEqualTo(first);
+		assertThat(logoFile(first)).exists();
+
+		mvc.perform(delete("/admin/settings/logo").header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.logoUrl").doesNotExist());
+		assertThat(settingsService.get().logoRef()).isNull();
+		assertThat(logoFile(first)).exists();
+		assertThat(logoFile(second)).exists();
+		mvc.perform(get(second)).andExpect(status().isOk());
+	}
+
+	@Test
+	void rejectedLogoKeepsTheCurrentOne() throws Exception {
+		String admin = adminToken();
+		String before = logoUrl(uploadLogo(admin, TestImages.image(200, 100, "png")));
+		byte[] pdf = "%PDF-1.4\n%%EOF".getBytes();
+
+		uploadLogo(admin, pdf).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.file").value("Only JPEG, PNG and WebP images are accepted"));
+		uploadLogo(admin, java.util.Arrays.copyOf(TestImages.image(100, 100, "png"), 7 * 1024 * 1024))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.file").value("Image must be at most 5 MB"));
+
+		assertThat("/logos/" + settingsService.get().logoRef()).isEqualTo(before);
+	}
+
+	@Test
+	void staffCannotUploadOrRemoveTheLogo() throws Exception {
+		String waiter = waiterToken();
+		uploadLogo(waiter, TestImages.image(100, 100, "png")).andExpect(status().isForbidden());
+		mvc.perform(delete("/admin/settings/logo").header(HttpHeaders.AUTHORIZATION, bearer(waiter)))
+			.andExpect(status().isForbidden());
+	}
+
+	@Test
+	void logoSwitchesAreSavedAndKeptWhenMissing() throws Exception {
+		String admin = adminToken();
+		assertThat(settingsService.get().has(Feature.INVOICES)).isFalse();
+		save(admin, """
+				{"businessName":"Festival","vatEnabled":false,"logoOnTickets":true}""").andExpect(status().isOk())
+			.andExpect(jsonPath("$.logoOnTickets").value(true))
+			.andExpect(jsonPath("$.logoOnReceipts").value(false));
+		save(admin, """
+				{"businessName":"Festival","vatEnabled":false,"logoOnReceipts":true}""").andExpect(status().isOk())
+			.andExpect(jsonPath("$.logoOnTickets").value(true))
+			.andExpect(jsonPath("$.logoOnReceipts").value(true));
+		save(admin, "{\"businessName\":\"Festival 2\",\"vatEnabled\":false}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.logoOnTickets").value(true))
+			.andExpect(jsonPath("$.logoOnReceipts").value(true));
+		save(admin, """
+				{"businessName":"Festival","vatEnabled":false,"logoOnReceipts":false,"logoOnTickets":false}""")
+			.andExpect(jsonPath("$.logoOnTickets").value(false))
+			.andExpect(jsonPath("$.logoOnReceipts").value(false));
+	}
+
+	private ResultActions uploadLogo(String token, byte[] data) throws Exception {
+		return mvc.perform(multipart("/admin/settings/logo")
+			.file(new MockMultipartFile("file", "logo", "application/octet-stream", data))
+			.header(HttpHeaders.AUTHORIZATION, bearer(token)));
+	}
+
+	private static String logoUrl(ResultActions result) throws Exception {
+		return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.logoUrl");
+	}
+
+	private static Path logoFile(String url) {
+		return Path.of("target/test-images/logos").resolve(url.substring("/logos/".length()));
 	}
 
 	private ResultActions save(String token, String body) throws Exception {

@@ -42,7 +42,14 @@ Still in **Settings**:
 - **Show VAT on invoices**: turn it on if the salon is VAT-registered. It needs the VAT number in the form
   `CHE-123.456.789 MWST`. Prices always include VAT; the invoice shows net, VAT, and gross per rate.
 
-Changes apply to invoices issued **from now on**. Issued invoices keep the details they were issued with.
+- **Logo** (optional): upload the company logo (PNG, JPEG, or WebP, at most 5 MB). The A4 invoice PDF shows it at
+  the top left. **Logo on receipts** (off by default) also prints it in black and white on the receipt; a
+  black-and-white version of the logo prints best. Turn it on, then press **Test print** under **Printers** to check
+  the quality. **Logo on tickets** is for kitchen and bar tickets and not needed in a salon. Details in
+  [printing.md](printing.md), *Company logo on receipts and tickets*.
+
+Changes apply to invoices issued **from now on**. Issued invoices keep the details they were issued with, including
+the logo and the receipt switch.
 
 ## 4. Receipt printer
 

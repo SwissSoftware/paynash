@@ -154,10 +154,96 @@ class TicketRenderingTest extends PrintingTestSupport {
 		var none = new Printer(2, "Spare", OFFLINE, "local_printer", false, false, true);
 
 		assertThat(renderer.testTicket(both, List.of(new PrinterRepository.CategoryRef(1, "Beer"),
-				new PrinterRepository.CategoryRef(2, "Soft drinks")))
+				new PrinterRepository.CategoryRef(2, "Soft drinks")), null)
 			.encode()).contains("Prints tickets: Beer, Soft drinks").contains("Prints receipts");
-		assertThat(renderer.testTicket(none, List.of()).encode())
+		assertThat(renderer.testTicket(none, List.of(), null).encode())
 			.contains("Prints nothing (tickets and receipts are off)");
+	}
+
+	// --- logo (change add-business-logo, design D6)
+
+	/** Sets a logo and the two switches; returns the logo reference. */
+	private String logo(boolean onTickets, boolean onReceipts) {
+		String ref = settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(300, 100)).logoRef();
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = ?, logo_on_receipts = ?")
+			.params(onTickets, onReceipts)
+			.update();
+		return ref;
+	}
+
+	@Test
+	void logoOnTicketsPrintsTheLogoDirectlyBelowTheTicketNumber() throws Exception {
+		String ref = logo(true, false);
+		long id = sendOrder(waiter, "12", line(pizza, 1));
+
+		Ticket ticket = Ticket.decode(job(id, Station.KITCHEN).content());
+		assertThat(ticket.rows().get(0).text()).isEqualTo("KITCHEN 0001");
+		assertThat(ticket.rows().get(1)).isEqualTo(Ticket.Row.image(ref));
+		assertThat(ticket.rows().get(2).text()).isEqualTo("Table 12");
+		assertThat(ticket.rows()).filteredOn(Ticket.Row::isImage).hasSize(1);
+
+		Ticket moved = ticket.relabeled("Bar", 9);
+		assertThat(moved.rows().get(0).text()).isEqualTo("BAR 0009");
+		assertThat(moved.rows().subList(1, moved.rows().size()))
+			.isEqualTo(ticket.rows().subList(1, ticket.rows().size()));
+	}
+
+	@Test
+	void stornoTicketPrintsTheLogoBelowItsNumber() throws Exception {
+		String ref = logo(true, false);
+		long id = sendOrder(waiter, "12", line(beer, 1));
+		postJson(admin, "/admin/orders/" + id + "/lines/" + lineId(id, "Beer") + "/cancel", json("reason", "spilled"))
+			.andExpect(status().isOk());
+
+		PrintJob storno = jobs(id).getLast();
+		assertThat(storno.kind()).isEqualTo(PrintJob.Kind.STORNO);
+		assertThat(storno.content()).startsWith("# BAR 0002\n@ " + ref + "\n# *** STORNO ***\n");
+	}
+
+	@Test
+	void noLogoWhileLogoOnTicketsIsOffEvenWithLogoOnReceipts() throws Exception {
+		logo(false, true);
+		long id = sendOrder(waiter, "12", line(pizza, 1), line(cola, 1));
+		assertThat(jobs(id)).allSatisfy(j -> assertThat(j.content()).doesNotContain("\n@ "));
+
+		logo(false, false);
+		long second = sendOrder(waiter, "13", line(pizza, 1));
+		assertThat(job(second, Station.KITCHEN).content()).doesNotContain("\n@ ");
+	}
+
+	@Test
+	void logoOnTicketsWithoutLogoPrintsNoLogo() throws Exception {
+		jdbc.sql("UPDATE installation_settings SET logo_on_tickets = TRUE").update();
+		long id = sendOrder(waiter, "12", line(pizza, 1));
+		assertThat(job(id, Station.KITCHEN).content()).doesNotContain("\n@ ");
+	}
+
+	@Test
+	void testTicketShowsTheLogoWhileEitherSwitchIsOn() {
+		var bar = new Printer(1, "Bar", OFFLINE, "local_printer", true, false, true);
+		assertThat(renderer.testTicket(bar, List.of(), "0123456789abcdef0123456789abcdef.png").encode())
+			.startsWith("@ 0123456789abcdef0123456789abcdef.png\n# Test print\n");
+		assertThat(renderer.testTicket(bar, List.of(), null).encode()).startsWith("# Test print\n");
+	}
+
+	@Test
+	void testPrintShowsTheLogoWhenALogoIsSetAndEitherSwitchIsOn() throws Exception {
+		var fake = fakePrinter();
+		long bar = printer("Test bar", fake.address(), Station.BAR);
+		var testPrint = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+			.post("/admin/printers/" + bar + "/test");
+
+		logo(false, false);
+		as(admin, testPrint).andExpect(status().isOk());
+		logo(true, false);
+		as(admin, testPrint).andExpect(status().isOk());
+		logo(false, true);
+		as(admin, testPrint).andExpect(status().isOk());
+
+		assertThat(fake.printedTickets()).hasSize(3);
+		assertThat(fake.printedTickets().get(0)).contains("Test print").doesNotContain("<image");
+		assertThat(fake.printedTickets().get(1)).contains("<image ").contains("Test print");
+		assertThat(fake.printedTickets().get(2)).contains("<image ").contains("Test print");
 	}
 
 	@org.springframework.beans.factory.annotation.Autowired

@@ -1,7 +1,51 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paynash_pos/admin/menu_admin_api.dart';
+import 'package:paynash_pos/api/api_client.dart';
+import 'package:paynash_pos/auth/token_store.dart';
+import 'package:paynash_pos/settings/settings_api.dart';
+import 'package:paynash_pos/settings/settings_controller.dart';
+import 'package:paynash_pos/settings/settings_models.dart';
+import 'package:paynash_pos/settings/settings_screen.dart';
 
 import 'support/app_harness.dart';
+import 'support/fake_backend.dart';
+import 'support/test_image.dart';
+
+/// A fake backend with admin "boss" logged in as token "t", and its settings API.
+(FakeBackend, SettingsApi) logoBackend({String template = 'event'}) {
+  final backend = FakeBackend()..addStaff('boss', 'admin', '1111');
+  backend.sessions['t'] = backend.staff.first;
+  if (template == 'salon') {
+    backend.salon.useSalon();
+  } else {
+    backend.salon.useTemplate(template);
+  }
+  final api = SettingsApi(ApiClient(
+    baseUrl: 'http://backend',
+    tokenStore: InMemoryTokenStore()..token = 't',
+    httpClient: backend.client,
+  ));
+  return (backend, api);
+}
+
+/// Shows only the settings screen, tall enough that every section is built.
+Future<FakeBackend> pumpLogoSettings(WidgetTester tester,
+    {String template = 'event', ImagePicker? picker}) async {
+  tester.view.physicalSize = const Size(1400, 4000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final (backend, api) = logoBackend(template: template);
+  final controller = SettingsController(api);
+  await controller.load();
+  await tester.pumpWidget(MaterialApp(
+    home: Scaffold(
+      body: SettingsScreen(api: api, controller: controller, pickImage: picker ?? () async => null),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  return backend;
+}
 
 /// Anna is staff, Boss an admin. [template] is applied before login.
 Future<AppHarness> start(WidgetTester tester, {required String user, String? template}) async {
@@ -231,8 +275,10 @@ void main() {
       await scrollTo(tester, const Key('settings-save'));
       await tester.tap(find.byKey(const Key('settings-save')));
       await tester.pumpAndSettle();
-      expect(find.text('Required while invoices are on'), findsOneWidget);
       expect(find.text('A VAT number is required when VAT is turned on'), findsOneWidget);
+      // The logo section sits between the address and the save button.
+      await scrollTo(tester, const Key('settings-street'), up: true);
+      expect(find.text('Required while invoices are on'), findsOneWidget);
 
       await scrollTo(tester, const Key('settings-vatUid'));
       await tester.enterText(find.byKey(const Key('settings-vatUid')), 'CHE-116.281.710 MWST');
@@ -259,5 +305,123 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Station'), findsNothing);
+  });
+
+  // Change add-business-logo, task 5.1.
+  group('logo settings API', () {
+    test('parses the logo fields and defaults them when missing', () {
+      final full = AppSettings.fromJson({
+        'features': {'invoices': true},
+        'logoUrl': '/logos/abc.png',
+        'logoOnReceipts': true,
+        'logoOnTickets': true,
+      });
+      expect(full.logoUrl, '/logos/abc.png');
+      expect(full.logoOnReceipts, isTrue);
+      expect(full.logoOnTickets, isTrue);
+
+      final old = AppSettings.fromJson({'features': <String, dynamic>{}});
+      expect(old.logoUrl, isNull);
+      expect(old.logoOnReceipts, isFalse);
+      expect(old.logoOnTickets, isFalse);
+    });
+
+    test('save sends both flags, upload and remove change the logo', () async {
+      final (backend, api) = logoBackend();
+      final saved = await api.save({
+        'businessName': 'Festival',
+        'vatEnabled': false,
+        'logoOnReceipts': false,
+        'logoOnTickets': true,
+      });
+      expect(backend.salon.lastSettingsBody, containsPair('logoOnTickets', true));
+      expect(backend.salon.lastSettingsBody, containsPair('logoOnReceipts', false));
+      expect(saved.logoOnTickets, isTrue);
+
+      final uploaded = await api.uploadLogo(PickedImage(onePixelPng, 'aurora-logo.png'));
+      expect(uploaded.logoUrl, '/logos/logo-1.png');
+      expect(api.resolve(uploaded.logoUrl!), 'http://backend/logos/logo-1.png');
+
+      await expectLater(
+        api.uploadLogo(PickedImage(const [1, 2, 3], 'logo.pdf')),
+        throwsA(isA<ApiError>().having((e) => e.fieldErrors['file'], 'file error',
+            'Only JPEG, PNG and WebP images are accepted')),
+      );
+      expect(backend.salon.settings['logoUrl'], '/logos/logo-1.png');
+
+      expect((await api.removeLogo()).logoUrl, isNull);
+    });
+  });
+
+  // Change add-business-logo, task 5.2.
+  group('logo section', () {
+    testWidgets('upload shows the preview, replace and remove change it', (tester) async {
+      final backend = await pumpLogoSettings(tester,
+          picker: () async => PickedImage(onePixelPng, 'aurora-logo.png'));
+      expect(find.byKey(const Key('logo-placeholder')), findsOneWidget);
+      expect(find.text('Upload logo'), findsOneWidget);
+      expect(find.byKey(const Key('logo-remove')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('logo-upload')));
+      await tester.pumpAndSettle();
+      final preview = tester.widget<Image>(find.byKey(const Key('logo-preview')));
+      expect((preview.image as NetworkImage).url, 'http://backend/logos/logo-1.png');
+      expect(find.text('Replace'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('logo-upload')));
+      await tester.pumpAndSettle();
+      expect(backend.salon.settings['logoUrl'], '/logos/logo-2.png');
+
+      await tester.tap(find.byKey(const Key('logo-remove')));
+      await tester.pumpAndSettle();
+      expect(backend.salon.settings['logoUrl'], isNull);
+      expect(find.byKey(const Key('logo-placeholder')), findsOneWidget);
+    });
+
+    testWidgets('a rejected file shows the error inline and keeps the logo', (tester) async {
+      var name = 'aurora-logo.png';
+      final backend = await pumpLogoSettings(tester, picker: () async => PickedImage(onePixelPng, name));
+      await tester.tap(find.byKey(const Key('logo-upload')));
+      await tester.pumpAndSettle();
+
+      name = 'logo.svg';
+      await tester.tap(find.byKey(const Key('logo-upload')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('logo-error')), findsOneWidget);
+      expect(find.text('Only JPEG, PNG and WebP images are accepted'), findsOneWidget);
+      expect(backend.salon.settings['logoUrl'], '/logos/logo-1.png');
+      expect(find.byKey(const Key('logo-preview')), findsOneWidget);
+    });
+
+    testWidgets('without invoices only the tickets switch is shown and saved', (tester) async {
+      final backend = await pumpLogoSettings(tester);
+      expect(find.byKey(const Key('settings-logoOnTickets')), findsOneWidget);
+      expect(find.byKey(const Key('settings-logoOnReceipts')), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('settings-businessName')), 'Festival');
+      await tester.tap(find.byKey(const Key('settings-logoOnTickets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-save')));
+      await tester.pumpAndSettle();
+
+      expect(backend.salon.lastSettingsBody, containsPair('logoOnTickets', true));
+      expect(backend.salon.settings['logoOnTickets'], isTrue);
+    });
+
+    testWidgets('with invoices both switches are shown and saved', (tester) async {
+      final backend = await pumpLogoSettings(tester, template: 'salon');
+      expect(find.byKey(const Key('settings-logoOnTickets')), findsOneWidget);
+      expect(find.byKey(const Key('settings-logoOnReceipts')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('settings-logoOnReceipts')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-save')));
+      await tester.pumpAndSettle();
+
+      expect(backend.salon.lastSettingsBody, containsPair('logoOnReceipts', true));
+      expect(backend.salon.lastSettingsBody, containsPair('logoOnTickets', false));
+      expect(backend.salon.settings['logoOnReceipts'], isTrue);
+    });
   });
 }

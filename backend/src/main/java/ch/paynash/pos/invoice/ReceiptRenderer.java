@@ -38,6 +38,10 @@ public class ReceiptRenderer {
 			t.large("*** STORNIERT ***");
 		}
 		Invoice.Business b = invoice.business();
+		// The logo and the switch as they were at issue time (change add-business-logo, design D6).
+		if (b.receiptLogo()) {
+			t.image(b.logoRef());
+		}
 		t.large(b.name());
 		t.normal(b.street());
 		t.normal(b.postalCode() + " " + b.city());

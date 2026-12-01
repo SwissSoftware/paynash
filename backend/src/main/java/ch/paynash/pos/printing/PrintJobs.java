@@ -17,6 +17,8 @@ import ch.paynash.pos.common.ApiException;
 import ch.paynash.pos.order.Order;
 import ch.paynash.pos.order.OrderLine;
 import ch.paynash.pos.order.TicketPrinting;
+import ch.paynash.pos.settings.Settings;
+import ch.paynash.pos.settings.SettingsService;
 
 /**
  * Writes the print jobs for order changes into the outbox, in the caller's transaction (design D3): at most one
@@ -42,11 +44,24 @@ public class PrintJobs implements TicketPrinting {
 
 	private final Clock clock;
 
-	public PrintJobs(PrintJobRepository jobs, PrinterRepository printers, TicketRenderer renderer, Clock clock) {
+	private final SettingsService settings;
+
+	public PrintJobs(PrintJobRepository jobs, PrinterRepository printers, TicketRenderer renderer, Clock clock,
+			SettingsService settings) {
 		this.jobs = jobs;
 		this.printers = printers;
 		this.renderer = renderer;
 		this.clock = clock;
+		this.settings = settings;
+	}
+
+	/**
+	 * The logo for tickets created now, or null (change add-business-logo, design D6). Read in the caller's
+	 * transaction; the decision is stored in the ticket content, so reprints and moved tickets print the same.
+	 */
+	private String ticketLogo() {
+		Settings s = settings.get();
+		return s.ticketLogo() ? s.logoRef() : null;
 	}
 
 	/**
@@ -60,8 +75,12 @@ public class PrintJobs implements TicketPrinting {
 		Map<Printer, List<OrderLine>> byPrinter = byPrinter(lines, l -> assigned.getOrDefault(l.menuItemId(), List.of()));
 		byPrinter.forEach((printer, ofPrinter) -> ofPrinter
 			.forEach(line -> printers.recordLinePrinter(line.id(), printer.id())));
+		if (byPrinter.isEmpty()) {
+			return;
+		}
+		String logo = ticketLogo();
 		byPrinter.forEach((printer, ofPrinter) -> create(order.id(), null, printer, PrintJob.Kind.NORMAL,
-				renderer.order(order, ofPrinter), ofPrinter.size(), null, null));
+				renderer.order(order, ofPrinter, logo), ofPrinter.size(), null, null));
 	}
 
 	@Override
@@ -88,7 +107,7 @@ public class PrintJobs implements TicketPrinting {
 					.map(OrderLine::menuItemId)
 					.distinct()
 					.toList());
-		byPrinter(lines, l -> {
+		Map<Printer, List<OrderLine>> byPrinter = byPrinter(lines, l -> {
 			List<Printer> targets = new ArrayList<>(routed.getOrDefault(l.id(), List.of()));
 			if (deleted.contains(l.id())) {
 				for (Printer p : current.getOrDefault(l.menuItemId(), List.of())) {
@@ -98,9 +117,13 @@ public class PrintJobs implements TicketPrinting {
 				}
 			}
 			return targets;
-		})
-			.forEach((printer, ofPrinter) -> create(order.id(), null, printer, PrintJob.Kind.STORNO,
-					renderer.storno(order, ofPrinter, reason, orderVoided), ofPrinter.size(), null, null));
+		});
+		if (byPrinter.isEmpty()) {
+			return;
+		}
+		String logo = ticketLogo();
+		byPrinter.forEach((printer, ofPrinter) -> create(order.id(), null, printer, PrintJob.Kind.STORNO,
+				renderer.storno(order, ofPrinter, reason, orderVoided, logo), ofPrinter.size(), null, null));
 	}
 
 	/**

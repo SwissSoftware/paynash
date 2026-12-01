@@ -19,7 +19,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.context.TestPropertySource;
 
 import ch.paynash.pos.staff.Role;
@@ -29,7 +30,8 @@ import ch.paynash.pos.support.FakeEposPrinter.Fault;
 /**
  * Festival load with failures (design D11): 15 waiters send orders at the same time to two printers that drop
  * connections, answer too slowly, and run out of paper. Afterwards every ticket is printed or unclear (shown at the
- * station), none was delivered twice, and both queues recovered.
+ * station), none was delivered twice, and both queues recovered. Runs once more with "Logo on tickets" on, so every
+ * ticket carries the logo raster (change add-business-logo).
  */
 @TestPropertySource(properties = "pos.printing.epos-timeout=300ms")
 class FestivalLoadTest extends PrintingTestSupport {
@@ -40,8 +42,13 @@ class FestivalLoadTest extends PrintingTestSupport {
 
 	private static final Pattern LABEL = Pattern.compile("(BAR|KITCHEN) \\d{4}");
 
-	@Test
-	void fifteenWaitersAtPeakWithFaultyPrintersLoseAndDuplicateNothing() throws Exception {
+	@ParameterizedTest(name = "logo on tickets: {0}")
+	@ValueSource(booleans = { false, true })
+	void fifteenWaitersAtPeakWithFaultyPrintersLoseAndDuplicateNothing(boolean logoOnTickets) throws Exception {
+		if (logoOnTickets) {
+			settingsService.replaceLogo(ch.paynash.pos.support.TestImages.png(1200, 400));
+			jdbc.sql("UPDATE installation_settings SET logo_on_tickets = TRUE").update();
+		}
 		var bar = fakePrinter();
 		var kitchen = fakePrinter();
 		printer("Bar", bar.address(), Station.BAR);
@@ -124,6 +131,10 @@ class FestivalLoadTest extends PrintingTestSupport {
 			tickets.addAll(ofOrder);
 		}
 		assertThat(tickets).hasSize(orders.size() + orders.size() / 3);
+
+		assertThat(tickets).allSatisfy(t -> assertThat(t.content().contains("\n@ ")).isEqualTo(logoOnTickets));
+		assertThat(bar.printedTickets()).isNotEmpty()
+			.allSatisfy(r -> assertThat(r.contains("<image ")).isEqualTo(logoOnTickets));
 
 		Map<String, Long> maybePrinted = countByLabel(bar.possiblyPrintedTickets(), kitchen.possiblyPrintedTickets());
 		Map<String, Long> printed = countByLabel(bar.printedTickets(), kitchen.printedTickets());
