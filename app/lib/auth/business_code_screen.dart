@@ -85,7 +85,7 @@ class _BusinessCodeScreenState extends State<BusinessCodeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Paynash POS',
+                  'paynesh POS',
                   style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center,
                 ),

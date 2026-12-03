@@ -2,7 +2,7 @@
 
 ## Why
 
-Paynash knows exactly two purposes, hard-wired as the installation mode `event` or `salon`. The mode decides which functions exist (tables and stations vs. customers, invoices, and the sales report), which terms the apps use, and what an order points to (a table or a customer). It is checked in about 15 places in the backend (`@RequiresMode`, `settings.mode() == Mode.SALON`) and about 11 places in the app, and it can only be changed before the first order.
+paynesh knows exactly two purposes, hard-wired as the installation mode `event` or `salon`. The mode decides which functions exist (tables and stations vs. customers, invoices, and the sales report), which terms the apps use, and what an order points to (a table or a customer). It is checked in about 15 places in the backend (`@RequiresMode`, `settings.mode() == Mode.SALON`) and about 11 places in the app, and it can only be changed before the first order.
 
 This blocks every business that does not fit one of the two profiles exactly, for example:
 
@@ -10,7 +10,7 @@ This blocks every business that does not fit one of the two profiles exactly, fo
 - a café or bakery that sells over the counter without tables, customers, or kitchen tickets,
 - a hairdresser or massage studio that wants the salon features plus a receipt printer but no invoices.
 
-Each new target group would today need a new mode value and code changes at every mode check. Paynash should instead be configurable for many purposes from a set of building blocks.
+Each new target group would today need a new mode value and code changes at every mode check. paynesh should instead be configurable for many purposes from a set of building blocks.
 
 ## What Changes
 

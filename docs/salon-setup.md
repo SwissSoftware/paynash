@@ -29,7 +29,7 @@ still shows **Salon** as selected. To go back to the salon defaults, tap **Salon
 features and terms of the template again (for example, **Tables** is switched off) and changes no other data.
 
 Walk-in guests without a customer record can also get an invoice (receipt without recipient) up to CHF 400.00; above
-that, Paynash asks for a customer (change `invoices-without-customer`). In the report they appear as **Ohne Kunde**.
+that, paynesh asks for a customer (change `invoices-without-customer`). In the report they appear as **Ohne Kunde**.
 
 ## 3. Business details and VAT
 
@@ -124,7 +124,7 @@ Customer records are personal data (Swiss nDSG). Store only what you need.
 
 ## 9. Backups and the 10-year retention
 
-Invoices are business records and must be kept for **10 years**. Paynash never deletes invoices, so the database is
+Invoices are business records and must be kept for **10 years**. paynesh never deletes invoices, so the database is
 the archive. Protect it:
 
 - Set up the daily backup as in [operations.md](operations.md), *Backup and restore*, and set `POS_BACKUP_DIR` to

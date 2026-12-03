@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paynash_pos/orders/polling.dart';
+import 'package:paynesh_pos/orders/polling.dart';
 
 import 'support/app_harness.dart';
 import 'support/table_picker.dart';

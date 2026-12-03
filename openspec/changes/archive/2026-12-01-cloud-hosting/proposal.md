@@ -2,7 +2,7 @@
 
 ## Why
 
-Paynash is to be offered to other businesses as a licensed product, and self-ordering needs a backend that guests' phones and payment providers can reach from the internet. Today Paynash only runs on a server inside the restaurant's LAN with its own certificate authority, so every installation needs local hardware, router setup and certificates on every device. Running each business's installation on a hosted server removes that and is the base for `app-print-bridge` and `self-ordering`.
+paynesh is to be offered to other businesses as a licensed product, and self-ordering needs a backend that guests' phones and payment providers can reach from the internet. Today paynesh only runs on a server inside the restaurant's LAN with its own certificate authority, so every installation needs local hardware, router setup and certificates on every device. Running each business's installation on a hosted server removes that and is the base for `app-print-bridge` and `self-ordering`.
 
 ## What Changes
 

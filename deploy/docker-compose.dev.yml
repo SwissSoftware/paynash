@@ -1,6 +1,6 @@
 # Local development database. Start with:
 #   docker compose -f deploy/docker-compose.dev.yml up -d
-name: paynash-dev
+name: paynesh-dev
 
 services:
   postgres:

@@ -52,7 +52,7 @@ business details (name, street, postal code, city). Customers can stay off (chan
   printer with **Receipts** on (see [printing.md](printing.md)). The A4 PDF is available in **Invoices**.
 - A receipt can also be issued later: open the order in the **History** and tap **Issue invoice**.
 - **Limit CHF 400.00**: Swiss VAT law allows a receipt without the recipient's name and address only up to
-  CHF 400.00. Above that, Paynash sells the order but issues no invoice and shows "Invoices above CHF 400.00 need a
+  CHF 400.00. Above that, paynesh sells the order but issues no invoice and shows "Invoices above CHF 400.00 need a
   customer". For such amounts, switch on **Customers** and pick the customer in the order screen before selling. A
   customer cannot be added to an order that is already sold: an admin voids it, and it is sold again with the
   customer.

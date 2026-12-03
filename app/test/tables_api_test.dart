@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:paynash_pos/admin/tables_api.dart';
-import 'package:paynash_pos/api/api_client.dart';
-import 'package:paynash_pos/auth/token_store.dart';
+import 'package:paynesh_pos/admin/tables_api.dart';
+import 'package:paynesh_pos/api/api_client.dart';
+import 'package:paynesh_pos/auth/token_store.dart';
 
 void main() {
   test('tables with and without a group parse', () {

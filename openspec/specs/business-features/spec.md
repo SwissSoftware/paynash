@@ -1,7 +1,7 @@
 # business-features Specification
 
 ## Purpose
-Makes one Paynash installation fit different kinds of businesses (restaurant, event, salon, counter sales, and mixes of them) by switching individual functions on and off, starting from business templates, and naming key terms to fit the business.
+Makes one paynesh installation fit different kinds of businesses (restaurant, event, salon, counter sales, and mixes of them) by switching individual functions on and off, starting from business templates, and naming key terms to fit the business.
 
 ## Requirements
 

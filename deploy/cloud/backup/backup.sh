@@ -3,8 +3,8 @@
 #   backup.sh            all businesses now
 #   backup.sh <code>     one business now
 #   backup.sh --daily    all businesses every day at $POS_BACKUP_TIME (local time), forever
-# Per business: /backups/<code>/paynash-<code>-<stamp>.dump (pg_dump custom format) and
-# paynash-<code>-<stamp>-images.tar.gz, copied to $POS_BACKUP_REMOTE/<code>/ when set. Files older than
+# Per business: /backups/<code>/paynesh-<code>-<stamp>.dump (pg_dump custom format) and
+# paynesh-<code>-<stamp>-images.tar.gz, copied to $POS_BACKUP_REMOTE/<code>/ when set. Files older than
 # $POS_BACKUP_KEEP_DAYS days are deleted locally and remotely. A failing business is reported and the others go on.
 set -eu
 
@@ -25,7 +25,7 @@ backup_one() {
 	code=$1
 	stamp=$2
 	dir="/backups/$code"
-	name="paynash-$code-$stamp"
+	name="paynesh-$code-$stamp"
 	mkdir -p "$dir"
 	# Temporary names first, so a half-written file never looks like a backup.
 	pg_dump --format=custom --dbname="$(role_of "$code")" --file="$dir/.$name.dump.tmp"
@@ -36,7 +36,7 @@ backup_one() {
 	fi
 	mv "$dir/.$name.dump.tmp" "$dir/$name.dump"
 	mv "$dir/.$name-images.tar.gz.tmp" "$dir/$name-images.tar.gz"
-	find "$dir" -maxdepth 1 -name 'paynash-*' -mtime "+$keep" -delete
+	find "$dir" -maxdepth 1 -name 'paynesh-*' -mtime "+$keep" -delete
 	if [ -n "${POS_BACKUP_REMOTE:-}" ]; then
 		rclone copy "$dir" "$POS_BACKUP_REMOTE/$code" --include "$name*"
 		rclone delete "$POS_BACKUP_REMOTE/$code" --min-age "${keep}d"

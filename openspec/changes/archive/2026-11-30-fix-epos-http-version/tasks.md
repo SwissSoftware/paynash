@@ -2,7 +2,7 @@
 
 ## 1. Reproduce in tests
 
-- [x] 1.1 Extend `FakeEposPrinter` (design D2): record the request headers, and close the exchange without a response when a request carries an `Upgrade` header. Run the printing tests (`./mvnw test -Dtest='ch.paynash.pos.printing.*Test,OrderPrintStatusTest,StationResolveTest'` with JDK 21) and verify that the tests that print through `EposClient` now fail with "no answer from printer".
+- [x] 1.1 Extend `FakeEposPrinter` (design D2): record the request headers, and close the exchange without a response when a request carries an `Upgrade` header. Run the printing tests (`./mvnw test -Dtest='ch.paynesh.pos.printing.*Test,OrderPrintStatusTest,StationResolveTest'` with JDK 21) and verify that the tests that print through `EposClient` now fail with "no answer from printer".
 - [x] 1.2 Add an `EposClientTest` case that prints a ticket to `FakeEposPrinter` and asserts the result is `Printed` and the recorded request has no `Upgrade` header. Verify it fails before the fix.
 
 ## 2. Fix

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:paynash_pos/net/site_trust_io.dart';
+import 'package:paynesh_pos/net/site_trust_io.dart';
 
 /// Creates a CA and a localhost server certificate signed by it in [dir].
 /// The server certificate is short-lived like Caddy's: Apple platforms reject
@@ -30,7 +30,7 @@ Future<void> createCertificates(String dir) async {
     '-days',
     '1',
     '-subj',
-    '/CN=Paynash Test CA',
+    '/CN=paynesh Test CA',
     '-addext',
     'basicConstraints=critical,CA:TRUE',
     '-addext',

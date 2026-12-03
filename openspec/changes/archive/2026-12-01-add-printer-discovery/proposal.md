@@ -24,7 +24,7 @@ To add a printer, the admin has to find out its IP address (status sheet, router
 
 ## Impact
 
-- **Backend** (`backend/src/main/java/ch/paynash/pos/printing/`): a discovery service that probes the addresses of one /24 network over ePOS-Print in parallel with short timeouts, and the admin endpoint `POST /admin/printers/discover`. It reuses the HTTP/1.1 client set-up of `EposClient`.
+- **Backend** (`backend/src/main/java/ch/paynesh/pos/printing/`): a discovery service that probes the addresses of one /24 network over ePOS-Print in parallel with short timeouts, and the admin endpoint `POST /admin/printers/discover`. It reuses the HTTP/1.1 client set-up of `EposClient`.
 - **App** (`app/lib/admin/printers_screen.dart`, `printers_api.dart`): a search button, the result list, and an address parameter for the existing printer dialog.
 - **Deployment**: none. The search works from the Docker bridge network because it only sends unicast HTTP requests; the admin's address comes from the `X-Forwarded-For` header that Caddy already sets.
 - **Docs**: `docs/printing.md` describes the search; a fixed IP (DHCP reservation) for each printer stays recommended, because the search only shows the current address.

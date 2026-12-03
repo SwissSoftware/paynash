@@ -1,6 +1,6 @@
 spring:
   application:
-    name: paynash-pos
+    name: paynesh-pos
   datasource:
     url: ${POS_DB_URL:jdbc:postgresql://localhost:5432/pos}
     username: ${POS_DB_USER:pos}

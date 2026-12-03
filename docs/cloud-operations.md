@@ -31,13 +31,13 @@ Everything lives in `deploy/cloud/`. `tenants/<code>.env` is the list of busines
 
 ### DNS
 
-At the DNS provider of your domain (here `paynash.example.ch`), point both of these to the server's public IPv4 (A)
+At the DNS provider of your domain (here `paynesh.example.ch`), point both of these to the server's public IPv4 (A)
 and, if it has one, IPv6 (AAAA) address:
 
 | Name | Type | Value |
 |---|---|---|
-| `paynash.example.ch` | A / AAAA | server address |
-| `*.paynash.example.ch` | A / AAAA | server address |
+| `paynesh.example.ch` | A / AAAA | server address |
+| `*.paynesh.example.ch` | A / AAAA | server address |
 
 Caddy then gets a certificate from Let's Encrypt for each business when the business is created. Nothing has to be
 installed on phones or PCs.
@@ -50,14 +50,14 @@ access key for it.
 ### Install
 
 ```sh
-git clone https://github.com/SwissSoftware/paynash.git
-cd paynash/deploy/cloud
+git clone https://github.com/SwissSoftware/paynesh.git
+cd paynesh/deploy/cloud
 cp .env.example .env
 ```
 
 Edit `.env`:
 
-- `POS_CLOUD_DOMAIN`: the domain from above, e.g. `paynash.example.ch`.
+- `POS_CLOUD_DOMAIN`: the domain from above, e.g. `paynesh.example.ch`.
 - `POS_ACME_EMAIL`: your address; Let's Encrypt writes to it before certificates expire.
 - `POS_CADDY_GLOBAL`: leave empty.
 - `POS_PG_ADMIN_PASSWORD`: `openssl rand -hex 24`. Keep it with your notes.
@@ -79,7 +79,7 @@ digits or hyphens and starts with a letter. A code cannot be used twice, also no
 The first run builds the images and takes several minutes. At the end the command prints:
 
 ```
-Business 'baeren' (Restaurant Bären) is ready at https://baeren.paynash.example.ch/
+Business 'baeren' (Restaurant Bären) is ready at https://baeren.paynesh.example.ch/
 First admin: username admin, one-time PIN 123456 (shown only now; set a new PIN after logging in)
 ```
 
@@ -120,7 +120,7 @@ Update outside service hours: each backend is unavailable for about half a minut
 ## 3. Backup and restore
 
 Every day at `POS_BACKUP_TIME` the backup container writes, per business,
-`backups/<code>/paynash-<code>-<stamp>.dump` (database) and `...-images.tar.gz` (menu images), and copies both to
+`backups/<code>/paynesh-<code>-<stamp>.dump` (database) and `...-images.tar.gz` (menu images), and copies both to
 `POS_BACKUP_REMOTE/<code>/`. Files older than `POS_BACKUP_KEEP_DAYS` are deleted on both sides. A failing business is
 logged as `BACKUP FAILED <code>`; the others are still backed up.
 
@@ -147,8 +147,8 @@ is fetched from the bucket. If the restore fails, the database stays as it was.
 1. On the on-site server, take a backup (`docker compose exec backup /scripts/backup.sh`, see
    [operations.md](operations.md#5-backup-and-restore)).
 2. On the hosted server, create the business: `./tenant.sh create baeren "Restaurant Bären"`.
-3. Copy the two files to `backups/baeren/`, renamed to `paynash-baeren-<stamp>.dump` and
-   `paynash-baeren-<stamp>-images.tar.gz`.
+3. Copy the two files to `backups/baeren/`, renamed to `paynesh-baeren-<stamp>.dump` and
+   `paynesh-baeren-<stamp>-images.tar.gz`.
 4. `./tenant.sh restore baeren <stamp>`. Staff log in with their existing PINs.
 5. Switch the devices to the store app (next section) and enter the code `baeren`.
 
@@ -162,13 +162,13 @@ business copy its newest backup from the bucket and run `./tenant.sh restore <co
 The store app is one build for all businesses. Build it from `app/` with the domain and **without** `API_BASE_URL`:
 
 ```sh
-flutter build appbundle --dart-define=POS_CLOUD_DOMAIN=paynash.example.ch
-flutter build ipa --dart-define=POS_CLOUD_DOMAIN=paynash.example.ch
+flutter build appbundle --dart-define=POS_CLOUD_DOMAIN=paynesh.example.ch
+flutter build ipa --dart-define=POS_CLOUD_DOMAIN=paynesh.example.ch
 ```
 
 On first start the app asks for the business code, shows the business name to confirm, and remembers it. **Change
 business** on the login screen connects to another one. The web app needs no code: open
-`https://<code>.paynash.example.ch/`.
+`https://<code>.paynesh.example.ch/`.
 
 Apps built with `API_BASE_URL` (on-site installations) keep connecting to that address only.
 

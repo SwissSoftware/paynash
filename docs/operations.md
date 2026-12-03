@@ -1,6 +1,6 @@
 # Operations
 
-How to install and run Paynash POS on the on-site server in the restaurant (design D2, D11). For hosted
+How to install and run paynesh POS on the on-site server in the restaurant (design D2, D11). For hosted
 installations of many businesses on one server, see [cloud-operations.md](cloud-operations.md). The on-site server
 runs four containers from `deploy/docker-compose.yml`:
 
@@ -34,8 +34,8 @@ resolve them reliably.
 ### Get the software and configure it
 
 ```sh
-git clone https://github.com/SwissSoftware/paynash.git
-cd paynash/deploy
+git clone https://github.com/SwissSoftware/paynesh.git
+cd paynesh/deploy
 cp .env.example .env
 ```
 
@@ -62,10 +62,10 @@ Every device must trust that authority once, otherwise the browser shows a certi
 connect. Export its root certificate:
 
 ```sh
-docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./paynash-root.crt
+docker compose cp web:/data/caddy/pki/authorities/local/root.crt ./paynesh-root.crt
 ```
 
-Install `paynash-root.crt` on each device (send it by mail or offer it as a download in the LAN):
+Install `paynesh-root.crt` on each device (send it by mail or offer it as a download in the LAN):
 
 - **iPhone/iPad:** open the file, *Settings → General → VPN & Device Management* → install the profile, then
   *Settings → General → About → Certificate Trust Settings* → enable full trust for it.
@@ -77,7 +77,7 @@ Install `paynash-root.crt` on each device (send it by mail or offer it as a down
 - **macOS:** double-click to add it to the *System* keychain, open it there, and set *Trust → Always Trust*.
 
 The root certificate stays valid for years and survives restarts and updates as long as the `caddy-data` volume is
-kept. **Back up `paynash-root.crt`** together with the database backups.
+kept. **Back up `paynesh-root.crt`** together with the database backups.
 
 *Alternative:* use a real subdomain (e.g. `pos.example.ch`) that points to the server's LAN IP and a certificate for
 it (e.g. from Let's Encrypt via DNS-01). Then no device needs extra setup. Put the files in `deploy/certs/` and set
@@ -93,12 +93,12 @@ certificate warning. Then open `https://<hostname>/`; the login screen appears.
 
 The Android and iOS apps are built for one installation: the backend URL and, with `POS_TLS=internal`, the server's
 root certificate are fixed at build time. The app trusts that certificate in addition to the system ones; nothing has
-to be installed on the phones for it. From `app/`, with the `paynash-root.crt` exported above:
+to be installed on the phones for it. From `app/`, with the `paynesh-root.crt` exported above:
 
 ```sh
 flutter build apk \
   --dart-define=API_BASE_URL=https://<hostname>/api \
-  --dart-define=POS_ROOT_CA=$(base64 < paynash-root.crt | tr -d '\n')
+  --dart-define=POS_ROOT_CA=$(base64 < paynesh-root.crt | tr -d '\n')
 ```
 
 For iOS (on a Mac with Xcode), use the same two `--dart-define` values:
@@ -106,11 +106,11 @@ For iOS (on a Mac with Xcode), use the same two `--dart-define` values:
 ```sh
 flutter build ipa \
   --dart-define=API_BASE_URL=https://<hostname>/api \
-  --dart-define=POS_ROOT_CA=$(base64 < paynash-root.crt | tr -d '\n')
+  --dart-define=POS_ROOT_CA=$(base64 < paynesh-root.crt | tr -d '\n')
 ```
 
 On first use, iOS asks for permission to use the local network. Allow it, or the app cannot reach the server. If it
-was denied, turn it on again under *Settings → Privacy & Security → Local Network → Paynash POS*. The app only uses
+was denied, turn it on again under *Settings → Privacy & Security → Local Network → paynesh POS*. The app only uses
 HTTPS, so App Transport Security needs no exceptions.
 
 With a real certificate (the alternative above), leave out `POS_ROOT_CA`. If the server gets a new certificate
@@ -139,7 +139,7 @@ Then, as admin: enter the categories and menu items with images under **Menu set
 Take a backup first; database migrations only go forward, so the backup is the way back.
 
 ```sh
-cd paynash/deploy
+cd paynesh/deploy
 docker compose exec backup /scripts/backup.sh      # note the printed stamp
 git pull
 docker compose up -d --build
@@ -158,8 +158,8 @@ Update outside service hours: the backend restarts and devices show "no connecti
 Every day at `POS_BACKUP_TIME` (default 03:30, local time) the `backup` service writes a pair of files into
 `POS_BACKUP_DIR`:
 
-- `paynash-<stamp>.dump`: the whole database (staff, menu, orders, print jobs, printers, tables);
-- `paynash-<stamp>-images.tar.gz`: all menu images.
+- `paynesh-<stamp>.dump`: the whole database (staff, menu, orders, print jobs, printers, tables);
+- `paynesh-<stamp>-images.tar.gz`: all menu images.
 
 `<stamp>` is the date and time, e.g. `2026-10-29_0330`. Backups older than `POS_BACKUP_KEEP_DAYS` (default 14) are
 deleted. A backup can also be taken at any time:
@@ -172,13 +172,13 @@ docker compose exec backup /scripts/backup.sh
 
 A backup on the same disk does not survive a broken server. Mount external storage (a NAS share or a USB disk) on the
 server, set `POS_BACKUP_DIR` to that mount point in `.env`, and run `docker compose up -d backup`. Also keep a copy of
-`.env` and `paynash-root.crt` there.
+`.env` and `paynesh-root.crt` there.
 
 Check once a week that new backups appear:
 
 ```sh
 ls -l <POS_BACKUP_DIR>
-docker compose logs --tail 20 backup     # "backup paynash-... written"; "BACKUP FAILED" means a problem
+docker compose logs --tail 20 backup     # "backup paynesh-... written"; "BACKUP FAILED" means a problem
 ```
 
 ### Restore
@@ -186,7 +186,7 @@ docker compose logs --tail 20 backup     # "backup paynash-... written"; "BACKUP
 This replaces **all** data and images with the content of the backup. Orders sent after that backup are lost.
 
 ```sh
-cd paynash/deploy
+cd paynesh/deploy
 ls <POS_BACKUP_DIR>                                  # pick the stamp
 docker compose stop backend
 docker compose exec backup /scripts/restore.sh 2026-10-29_0330
@@ -202,7 +202,7 @@ with the PINs that were valid at the time of the backup.
 2. Copy the backup pair into the new `POS_BACKUP_DIR`.
 3. `docker compose up -d --build`, then restore as above. Ignore the one-time PIN of the new installation; the restore
    replaces that admin.
-4. With `POS_TLS=internal` the new server has a new certificate authority; install its `paynash-root.crt` on the
+4. With `POS_TLS=internal` the new server has a new certificate authority; install its `paynesh-root.crt` on the
    devices again and rebuild the mobile apps with it ([Mobile apps](#mobile-apps)). (To avoid this, also back up and
    restore the `caddy-data` volume.)
 
@@ -211,9 +211,9 @@ with the PINs that were valid at the time of the backup.
 | Symptom | Check | Fix |
 |---|---|---|
 | Devices show "no connection" | `docker compose ps`; `https://<hostname>/api/health` from a device | Start missing services: `docker compose up -d`. Check WiFi and that the hostname resolves to the server |
-| Certificate warning in the browser | Is `paynash-root.crt` trusted on the device? Does the address match `POS_HOSTNAME`? | Install the root certificate (section 1); always use the hostname, not the IP |
-| Mobile app shows "no connection", the browser on the same phone works | Was the app built with the current `paynash-root.crt` and `https://<hostname>/api`? | Rebuild the app as in [Mobile apps](#mobile-apps) |
-| iPhone app shows "no connection", the browser on the same phone works | *Settings → Privacy & Security → Local Network → Paynash POS* | Turn local network access on |
+| Certificate warning in the browser | Is `paynesh-root.crt` trusted on the device? Does the address match `POS_HOSTNAME`? | Install the root certificate (section 1); always use the hostname, not the IP |
+| Mobile app shows "no connection", the browser on the same phone works | Was the app built with the current `paynesh-root.crt` and `https://<hostname>/api`? | Rebuild the app as in [Mobile apps](#mobile-apps) |
+| iPhone app shows "no connection", the browser on the same phone works | *Settings → Privacy & Security → Local Network → paynesh POS* | Turn local network access on |
 | `backend` not healthy | `docker compose logs --tail 100 backend` | Database errors: check `postgres` is healthy and `POS_DB_PASSWORD` was not changed after the first start |
 | Login says invalid username or PIN | Account locked after 5 wrong PINs? | Wait 5 minutes, or an admin resets the PIN |
 | Admin PIN lost and no other admin | — | Ask the developer to reset it in the database; a restore would bring back the old PIN but loses newer orders |

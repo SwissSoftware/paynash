@@ -116,7 +116,7 @@ ok "suspend and resume keep the data"
 # --- backup and restore of one business
 
 ./tenant.sh backup >/dev/null
-stamp=$(ls backups/baeren | sed -n 's/^paynash-baeren-\(.*\)\.dump$/\1/p' | tail -n 1)
+stamp=$(ls backups/baeren | sed -n 's/^paynesh-baeren-\(.*\)\.dump$/\1/p' | tail -n 1)
 [ -n "$stamp" ] || fail "no backup of baeren"
 [ -n "$(ls backups/sonne/*.dump 2>/dev/null)" ] || fail "no backup of sonne"
 ok "backup written for every business"

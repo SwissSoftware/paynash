@@ -14,7 +14,7 @@ Guests should be able to order and pay at the table without waiting for staff: t
 - **Tickets**: self-ordering tickets show the guest name and a clear "SELFORDER BEZAHLT" mark.
 - **Confirmation page**: after payment the guest sees order number, name, time, table, lines and amount.
 - **Guest orders for staff**: staff see guest orders with payment and print status, can search them by name and time, and can reprint their tickets. Paid orders whose tickets were not printed within a few minutes are shown as a warning.
-- **Online payment**: each installation uses its own merchant account; admins enter the provider credentials. The payment provider is behind a replaceable interface; Payrexx is the first provider. Payments are captured immediately. There is no automatic refund; refunds are done manually in the provider's dashboard. The installation owner pays no transaction fee to Paynash.
+- **Online payment**: each installation uses its own merchant account; admins enter the provider credentials. The payment provider is behind a replaceable interface; Payrexx is the first provider. Payments are captured immediately. There is no automatic refund; refunds are done manually in the provider's dashboard. The installation owner pays no transaction fee to paynesh.
 - **New feature `self-ordering`**, off by default, requires `tables`.
 - **Privacy**: guest names are removed from guest orders after a retention period.
 

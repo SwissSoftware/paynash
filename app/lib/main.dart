@@ -44,7 +44,7 @@ class PosApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Paynash POS',
+      title: 'paynesh POS',
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
       home: ListenableBuilder(
         listenable: Listenable.merge([session, business]),

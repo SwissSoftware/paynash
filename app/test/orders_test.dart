@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paynash_pos/orders/order_screen.dart';
-import 'package:paynash_pos/orders/polling.dart';
+import 'package:paynesh_pos/orders/order_screen.dart';
+import 'package:paynesh_pos/orders/polling.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_harness.dart';

@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Paynash POS',
+                  Text('paynesh POS',
                       style: Theme.of(context).textTheme.headlineMedium,
                       textAlign: TextAlign.center),
                   if (business != null && business.chooses) ...[

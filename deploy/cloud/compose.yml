@@ -2,7 +2,7 @@
 # deploy/cloud/tenant.sh generates compose.tenants.yml (one backend per business) and runs
 #   docker compose --env-file .env -f compose.yml -f compose.tenants.yml ...
 # See docs/cloud-operations.md.
-name: paynash-cloud
+name: paynesh-cloud
 
 services:
   postgres:
@@ -26,7 +26,7 @@ services:
   # for every business subdomain and forwards /api/* to that business's backend.
   web:
     build: ../../app
-    image: paynash-cloud-web:latest
+    image: paynesh-cloud-web:latest
     restart: unless-stopped
     environment:
       POS_CLOUD_DOMAIN: ${POS_CLOUD_DOMAIN:?set POS_CLOUD_DOMAIN in deploy/cloud/.env}
@@ -44,7 +44,7 @@ services:
 
   backup:
     build: ./backup
-    image: paynash-cloud-backup:latest
+    image: paynesh-cloud-backup:latest
     restart: unless-stopped
     depends_on:
       postgres:
@@ -57,7 +57,7 @@ services:
       TZ: Europe/Zurich
       POS_BACKUP_TIME: ${POS_BACKUP_TIME:-03:30}
       POS_BACKUP_KEEP_DAYS: ${POS_BACKUP_KEEP_DAYS:-14}
-      # rclone remote and path for the off-server copy, e.g. "backup:paynash"; empty keeps backups on the server only.
+      # rclone remote and path for the off-server copy, e.g. "backup:paynesh"; empty keeps backups on the server only.
       POS_BACKUP_REMOTE: ${POS_BACKUP_REMOTE:-}
       RCLONE_CONFIG_BACKUP_TYPE: s3
       RCLONE_CONFIG_BACKUP_PROVIDER: ${POS_BACKUP_S3_PROVIDER:-Other}

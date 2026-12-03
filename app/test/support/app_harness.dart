@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paynash_pos/api/api_client.dart';
-import 'package:paynash_pos/auth/session.dart';
-import 'package:paynash_pos/auth/token_store.dart';
-import 'package:paynash_pos/main.dart';
-import 'package:paynash_pos/station/station_devices.dart';
+import 'package:paynesh_pos/api/api_client.dart';
+import 'package:paynesh_pos/auth/session.dart';
+import 'package:paynesh_pos/auth/token_store.dart';
+import 'package:paynesh_pos/main.dart';
+import 'package:paynesh_pos/station/station_devices.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_backend.dart';

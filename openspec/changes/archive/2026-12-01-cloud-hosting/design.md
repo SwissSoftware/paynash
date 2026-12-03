@@ -77,7 +77,7 @@ The web image is built once with `API_BASE_URL=/api`, as today. Each site block 
 
 ### D6: Business code in the app
 
-- New build define `POS_CLOUD_DOMAIN` (e.g. `paynash.ch`). Store builds set it and leave `API_BASE_URL` empty; on-site builds set `API_BASE_URL` as today. Web: `API_BASE_URL=/api`.
+- New build define `POS_CLOUD_DOMAIN` (e.g. `paynesh.ch`). Store builds set it and leave `API_BASE_URL` empty; on-site builds set `API_BASE_URL` as today. Web: `API_BASE_URL=/api`.
 - At start: if `API_BASE_URL` is set → use it (no code). Otherwise read the stored code; if none → business code screen. Base URL = `https://<code>.<POS_CLOUD_DOMAIN>/api`.
 - Code check: `GET /api/installation` (new, unauthenticated) → `{"businessName": "..."}` from `installation_settings.business_name`, falling back to the code. DNS failure or no site → "Business code not found"; `503` → "not available"; no network → "No connection".
 - The code is stored with `shared_preferences` (not secret); the session token stays in `TokenStore`. Changing the business calls logout (best effort), clears the token and the code.
@@ -96,7 +96,7 @@ The web image is built once with `API_BASE_URL=/api`, as today. Each site block 
 
 ### D9: Backups off the server
 
-The backup container loops over the registry: `pg_dump` per database with its own role, tar of each image volume, files named `<code>/paynash-<code>-<stamp>.*`. Target: an S3-compatible bucket (Infomaniak Swiss Backup or Object Storage) via `rclone`, keep `POS_BACKUP_KEEP_DAYS`. One failing business is logged ("BACKUP FAILED <code>") and the loop continues. Restore downloads the pair, stops only that backend, restores into its database and volume (same stop-at-first-error behaviour as today's `restore.sh`), starts it again.
+The backup container loops over the registry: `pg_dump` per database with its own role, tar of each image volume, files named `<code>/paynesh-<code>-<stamp>.*`. Target: an S3-compatible bucket (Infomaniak Swiss Backup or Object Storage) via `rclone`, keep `POS_BACKUP_KEEP_DAYS`. One failing business is logged ("BACKUP FAILED <code>") and the loop continues. Restore downloads the pair, stops only that backend, restores into its database and volume (same stop-at-first-error behaviour as today's `restore.sh`), starts it again.
 
 ## Risks / Trade-offs
 

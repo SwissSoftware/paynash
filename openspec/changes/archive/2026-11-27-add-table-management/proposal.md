@@ -24,7 +24,7 @@ Note: `order-taking` is introduced by the in-progress change `add-pos-ordering-s
 
 ## Impact
 
-- **Backend** (`backend/src/main/java/ch/paynash/pos/`): a new `table` entity and migration, admin CRUD endpoints protected by the admin role (following `MenuAdminController`), and a read endpoint for waiters that returns the active tables. Sending keeps using `orders.table_label`, so sending, tickets, the order history, and the CSV export do not change.
+- **Backend** (`backend/src/main/java/ch/paynesh/pos/`): a new `table` entity and migration, admin CRUD endpoints protected by the admin role (following `MenuAdminController`), and a read endpoint for waiters that returns the active tables. Sending keeps using `orders.table_label`, so sending, tickets, the order history, and the CSV export do not change.
 - **App** (`app/lib/`): a new admin screen for tables next to the menu and staff screens (`app/lib/admin/`), and a table picker with a manual-entry fallback on the New order screen.
 - **Tests**: backend tests for table CRUD, role checks, and the uniqueness of table numbers; widget tests for the admin screen and the picker.
 - **Out of scope**: floor plans or table layouts, grouping tables into areas, seat counts, moving orders between tables, and QR codes on tables.

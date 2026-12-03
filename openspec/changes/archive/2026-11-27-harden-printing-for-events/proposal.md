@@ -32,7 +32,7 @@ Note: these three capabilities are introduced by the in-progress change `add-pos
 
 ## Impact
 
-- **Backend** (`backend/src/main/java/ch/paynash/pos/`): `printing` (worker states, queue waiting, ticket numbers, status polling, station endpoints), `security` (new role and permission matrix), `orders` (cancel and void from a station with PIN confirmation and audit). New Flyway migration after `V8__printing.sql`.
+- **Backend** (`backend/src/main/java/ch/paynesh/pos/`): `printing` (worker states, queue waiting, ticket numbers, status polling, station endpoints), `security` (new role and permission matrix), `orders` (cancel and void from a station with PIN confirmation and audit). New Flyway migration after `V8__printing.sql`.
 - **App** (`app/lib/`): new station screen (kiosk-style, stays awake), cancel/void from the station, clearer send error on the order screen.
 - **Docs**: `docs/printing.md` (WiFi printers, station), a new event setup guide, `docs/acceptance.md` (load and failure tests).
 - **Hardware**: one tablet per printer at the station. Findings from the hardware test of `add-pos-ordering-system` task 5.8 (printer status bits, print job status, behavior when WiFi drops while printing) feed into this change before its specs are written.

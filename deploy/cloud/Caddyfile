@@ -8,7 +8,7 @@
 # The bare domain answers /health, so the app can tell "business code not found" from "no connection".
 {$POS_CLOUD_DOMAIN} {
 	respond /health `{"status":"UP"}` 200
-	respond "Paynash" 200
+	respond "paynesh" 200
 }
 
 import /etc/caddy/tenants/*.caddy

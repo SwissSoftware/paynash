@@ -75,7 +75,7 @@ generate() {
 			have_services=true
 			cat <<-EOF
 			  backend-$t:
-			    image: paynash-cloud-backend:latest
+			    image: paynesh-cloud-backend:latest
 			    restart: unless-stopped
 			    depends_on:
 			      postgres:
@@ -221,8 +221,8 @@ psql_admin() {
 }
 
 ensure_images() {
-	if [ "${1:-}" = "--rebuild" ] || ! docker image inspect paynash-cloud-backend:latest >/dev/null 2>&1; then
-		docker build -t paynash-cloud-backend:latest ../../backend
+	if [ "${1:-}" = "--rebuild" ] || ! docker image inspect paynesh-cloud-backend:latest >/dev/null 2>&1; then
+		docker build -t paynesh-cloud-backend:latest ../../backend
 	fi
 	if [ "${1:-}" = "--rebuild" ]; then
 		dc build web backup

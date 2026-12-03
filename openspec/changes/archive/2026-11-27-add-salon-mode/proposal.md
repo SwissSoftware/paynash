@@ -2,7 +2,7 @@
 
 ## Why
 
-Paynash is built for restaurants and larger events: orders belong to a table, lines are food or drinks, and sent orders print kitchen and bar tickets. Small beauty salons (Kosmetiksalons) are a second target group with different needs. They sell **services** (e.g. facial, manicure) to **known customers**, have no tables or kitchen, must give the customer an **invoice**, and at the end of each month need a report of what was sold, to whom, and how much revenue each day brought. Today the system has no customers, no services, no invoices, and only a raw CSV order export, so a salon cannot use it. This change makes Paynash usable for a salon without breaking the event setup.
+paynesh is built for restaurants and larger events: orders belong to a table, lines are food or drinks, and sent orders print kitchen and bar tickets. Small beauty salons (Kosmetiksalons) are a second target group with different needs. They sell **services** (e.g. facial, manicure) to **known customers**, have no tables or kitchen, must give the customer an **invoice**, and at the end of each month need a report of what was sold, to whom, and how much revenue each day brought. Today the system has no customers, no services, no invoices, and only a raw CSV order export, so a salon cannot use it. This change makes paynesh usable for a salon without breaking the event setup.
 
 ## What Changes
 

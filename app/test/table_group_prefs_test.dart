@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paynash_pos/orders/table_group_prefs.dart';
+import 'package:paynesh_pos/orders/table_group_prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {

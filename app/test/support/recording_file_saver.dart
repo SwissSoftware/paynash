@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:paynash_pos/export/file_saver.dart';
+import 'package:paynesh_pos/export/file_saver.dart';
 
 /// Records downloads instead of saving them.
 class RecordingFileSaver implements FileSaver {

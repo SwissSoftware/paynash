@@ -10,12 +10,12 @@ code=${1:?usage: restore.sh <code> <stamp> [--check]}
 stamp=${2:?usage: restore.sh <code> <stamp> [--check]}
 role="pos_$(echo "$code" | tr '-' '_')"
 dir="/backups/$code"
-dump="$dir/paynash-$code-$stamp.dump"
-images="$dir/paynash-$code-$stamp-images.tar.gz"
+dump="$dir/paynesh-$code-$stamp.dump"
+images="$dir/paynesh-$code-$stamp-images.tar.gz"
 
 if { [ ! -f "$dump" ] || [ ! -f "$images" ]; } && [ -n "${POS_BACKUP_REMOTE:-}" ]; then
 	mkdir -p "$dir"
-	rclone copy "$POS_BACKUP_REMOTE/$code" "$dir" --include "paynash-$code-$stamp*"
+	rclone copy "$POS_BACKUP_REMOTE/$code" "$dir" --include "paynesh-$code-$stamp*"
 fi
 [ -f "$dump" ] || { echo "missing $dump" >&2; exit 1; }
 [ -f "$images" ] || { echo "missing $images" >&2; exit 1; }
@@ -27,4 +27,4 @@ pg_restore --clean --if-exists --no-owner --role="$role" --exit-on-error --singl
 mkdir -p "/images/$code"
 find "/images/$code" -mindepth 1 -delete
 tar -xzf "$images" -C "/images/$code"
-echo "restored paynash-$code-$stamp"
+echo "restored paynesh-$code-$stamp"

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:paynash_pos/api/api_client.dart';
-import 'package:paynash_pos/auth/business.dart';
-import 'package:paynash_pos/auth/session.dart';
-import 'package:paynash_pos/auth/token_store.dart';
-import 'package:paynash_pos/main.dart';
+import 'package:paynesh_pos/api/api_client.dart';
+import 'package:paynesh_pos/auth/business.dart';
+import 'package:paynesh_pos/auth/session.dart';
+import 'package:paynesh_pos/auth/token_store.dart';
+import 'package:paynesh_pos/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_harness.dart';
@@ -136,7 +136,7 @@ void main() {
       );
       final business = BusinessController.forBuild(
         api,
-        cloudDomain: 'paynash.ch',
+        cloudDomain: 'paynesh.ch',
         hasFixedAddress: true,
       );
       await business.restore();
@@ -169,7 +169,7 @@ void main() {
       );
       final business = BusinessController.forBuild(
         api,
-        cloudDomain: 'paynash.ch',
+        cloudDomain: 'paynesh.ch',
         hasFixedAddress: false,
       );
       await business.restore();
@@ -188,14 +188,14 @@ void main() {
       );
       final business = BusinessController.forBuild(
         api,
-        cloudDomain: 'paynash.ch',
+        cloudDomain: 'paynesh.ch',
         hasFixedAddress: false,
       );
       await business.restore();
 
       expect(business.needsCode, isFalse);
       expect(business.name, 'Restaurant Bären');
-      expect(api.baseUrl, 'https://baeren.paynash.ch/api');
+      expect(api.baseUrl, 'https://baeren.paynesh.ch/api');
     });
 
     test('codes are trimmed and lower-cased, invalid ones rejected', () {

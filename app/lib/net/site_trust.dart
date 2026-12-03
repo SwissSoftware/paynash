@@ -3,7 +3,7 @@ import 'site_trust_stub.dart'
     as platform;
 
 /// Root certificate of the on-site server, base64-encoded PEM, set at build time:
-/// `--dart-define=POS_ROOT_CA=$(base64 < paynash-root.crt | tr -d '\n')` (design D11).
+/// `--dart-define=POS_ROOT_CA=$(base64 < paynesh-root.crt | tr -d '\n')` (design D11).
 ///
 /// Needed in the mobile apps when the server uses Caddy's own certificate
 /// authority (`POS_TLS=internal`): Flutter's HTTP stack ignores root

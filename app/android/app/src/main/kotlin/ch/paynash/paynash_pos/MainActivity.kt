@@ -1,4 +1,4 @@
-package ch.paynash.paynash_pos
+package ch.paynesh.paynesh_pos
 
 import io.flutter.embedding.android.FlutterActivity
 
