@@ -17,6 +17,7 @@ import '../invoices/invoice_screen.dart';
 import '../invoices/invoices_screen.dart';
 import '../menu/menu_api.dart';
 import '../menu/menu_screen.dart';
+import '../orders/draft_store.dart';
 import '../orders/order_api.dart';
 import '../orders/order_history_screen.dart';
 import '../orders/order_screen.dart';
@@ -65,6 +66,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final _customerApi = CustomerApi(widget.session.api);
   late final _invoiceApi = InvoiceApi(widget.session.api);
 
+  /// The open orders of this login, kept while switching sections (change
+  /// open-orders-per-table, design D1).
+  final _drafts = DraftStore();
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +83,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.session.api.onFeatureDisabled = null;
     _settings.dispose();
+    _drafts.dispose();
     super.dispose();
   }
 
@@ -103,6 +109,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           orderApi: _orderApi,
           menuApi: _menuApi,
           tablesApi: _tablesApi,
+          drafts: _drafts,
           tables: settings.has(Feature.tables),
           groupPrefs: TableGroupPrefs(me.id),
           customerApi: customers ? _customerApi : null,
@@ -228,9 +235,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               selectedIndex: index,
               labelType: NavigationRailLabelType.all,
               onDestinationSelected: (i) => setState(() {
-              _index = i;
-              _selectedLabel = null;
-            }),
+                _index = i;
+                _selectedLabel = null;
+              }),
               destinations: [
                 for (final s in sections)
                   NavigationRailDestination(icon: Icon(s.icon), label: Text(s.label)),
@@ -284,9 +291,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           _showMore(sections, index);
         } else {
           setState(() {
-              _index = i;
-              _selectedLabel = null;
-            });
+            _index = i;
+            _selectedLabel = null;
+          });
         }
       },
       destinations: [

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import 'menu_models.dart';
@@ -15,15 +17,29 @@ const categoryColors = [
   Color(0xFFAD1457),
 ];
 
+/// Fill colours of tiles without image, assigned to items in menu order so
+/// neighbours differ (spec menu-catalog, "Compact coloured tiles without
+/// image"). Light tints, each readable with [itemTextColor] (≥ 4.5:1).
+const itemFillColors = [
+  Color(0xFFFFE0B2),
+  Color(0xFFBBDEFB),
+  Color(0xFFE1BEE7),
+  Color(0xFFC8E6C9),
+  Color(0xFFFFCDD2),
+  Color(0xFFB2EBF2),
+  Color(0xFFD7CCC8),
+  Color(0xFFF8BBD0),
+  Color(0xFFFFECB3),
+  Color(0xFFC5CAE9),
+];
+
+/// Text colour on [itemFillColors].
+const itemTextColor = Colors.black87;
+
 /// Image tiles for the active menu with a category filter. Order taking
 /// (task 4.9) reuses this through [onItemTap].
 class MenuBrowser extends StatefulWidget {
-  const MenuBrowser({
-    super.key,
-    required this.categories,
-    required this.imageUrl,
-    this.onItemTap,
-  });
+  const MenuBrowser({super.key, required this.categories, required this.imageUrl, this.onItemTap});
 
   final List<MenuCategoryData> categories;
   final String Function(String path) imageUrl;
@@ -53,6 +69,11 @@ class _MenuBrowserState extends State<MenuBrowser> {
       for (final c in shown)
         for (final _ in c.items) colorOf[c.id]!,
     ];
+    // Also by the position in the full menu, so an item keeps its fill when filtered.
+    final fillOf = {
+      for (final (i, item) in [for (final c in categories) ...c.items].indexed)
+        item.id: itemFillColors[i % itemFillColors.length],
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,60 +82,120 @@ class _MenuBrowserState extends State<MenuBrowser> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: Row(
-            children: [
-              _chip('All', null),
-              for (final c in categories) _chip(c.name, c.id),
-            ],
+            children: [_chip('All', null), for (final c in categories) _chip(c.name, c.id)],
           ),
         ),
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.all(12),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 180,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.8,
-            ),
-            itemCount: items.length,
-            itemBuilder: (context, i) => MenuTile(
-              item: items[i],
-              color: colors[i],
-              imageUrl: widget.imageUrl,
-              onTap: widget.onItemTap == null ? null : () => widget.onItemTap!(items[i]),
-            ),
+          // Rows in display order: tall only where a row has an image, so
+          // compact tiles take less space (change open-orders-per-table, design D6).
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth - 2 * _padding;
+              // As SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 180).
+              final columns = max(1, (width / (_maxTileWidth + _gap)).ceil());
+              final tileWidth = (width - _gap * (columns - 1)) / columns;
+              final rows = (items.length / columns).ceil();
+              return ListView.builder(
+                key: const Key('menu-tiles'),
+                padding: const EdgeInsets.all(_padding),
+                itemCount: rows,
+                itemBuilder: (context, row) {
+                  final start = row * columns;
+                  final end = min(start + columns, items.length);
+                  final withImage = items.sublist(start, end).any((i) => i.imageUrl != null);
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: row == rows - 1 ? 0 : _gap),
+                    child: SizedBox(
+                      height: withImage ? tileWidth / _imageAspectRatio : compactTileHeight,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: _gap,
+                        children: [
+                          for (var i = start; i < start + columns; i++)
+                            Expanded(
+                              child: i >= end
+                                  ? const SizedBox.shrink()
+                                  : MenuTile(
+                                      item: items[i],
+                                      color: colors[i],
+                                      fill: fillOf[items[i].id],
+                                      imageUrl: widget.imageUrl,
+                                      onTap: widget.onItemTap == null
+                                          ? null
+                                          : () => widget.onItemTap!(items[i]),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ],
     );
   }
 
+  static const _padding = 12.0;
+  static const _gap = 12.0;
+  static const _maxTileWidth = 180.0;
+  static const _imageAspectRatio = 0.8;
+
   Widget _chip(String label, int? id) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          key: Key('category-chip-${id ?? 'all'}'),
-          label: Text(label),
-          selected: _categoryId == id,
-          onSelected: (_) => setState(() => _categoryId = id),
-        ),
-      );
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      key: Key('category-chip-${id ?? 'all'}'),
+      label: Text(label),
+      selected: _categoryId == id,
+      onSelected: (_) => setState(() => _categoryId = id),
+    ),
+  );
 }
 
+/// Height of a row of tiles without image: two lines of name and the price.
+const compactTileHeight = 76.0;
+
+/// An item's tile: the image with name and price below, or, without image, a
+/// compact tile with name and price on the item's [fill] colour.
 class MenuTile extends StatelessWidget {
-  const MenuTile({super.key, required this.item, required this.imageUrl, this.color, this.onTap});
+  const MenuTile({
+    super.key,
+    required this.item,
+    required this.imageUrl,
+    this.color,
+    this.fill,
+    this.onTap,
+  });
 
   final MenuItemData item;
 
   /// The border colour of the item's category; a neutral outline if null.
   final Color? color;
+
+  /// The fill of the compact tile, from [itemFillColors].
+  final Color? fill;
   final String Function(String path) imageUrl;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final compact = item.imageUrl == null;
+    final price = Text(
+      item.durationMin == null
+          ? 'CHF ${item.price}'
+          : 'CHF ${item.price} · ${item.durationMin} min',
+      key: Key('menu-tile-price-${item.id}'),
+      style: compact ? text.bodySmall?.copyWith(color: itemTextColor) : text.bodySmall,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Card(
       key: Key('menu-tile-${item.id}'),
+      margin: EdgeInsets.zero,
+      color: compact ? fill ?? itemFillColors.first : null,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -124,53 +205,67 @@ class MenuTile extends StatelessWidget {
       ),
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
+        child: compact
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.name,
+                        style: text.titleSmall?.copyWith(color: itemTextColor),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    price,
+                  ],
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  item.imageUrl == null
-                      ? ItemPlaceholder(item: item)
-                      : Image.network(
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
                           // Image URLs are content-addressed and cached by
                           // the browser and Flutter's image cache.
                           imageUrl(item.imageUrl!),
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => ItemPlaceholder(item: item),
                         ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(item.name,
-                      style: text.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  Text(
-                    item.durationMin == null
-                        ? 'CHF ${item.price}'
-                        : 'CHF ${item.price} · ${item.durationMin} min',
-                    key: Key('menu-tile-price-${item.id}'),
-                    style: text.bodySmall,
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: text.titleSmall,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        price,
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-/// Shown in the image area when an item has no image: a neutral image icon,
-/// the same for every item (spec menu-catalog, "Item without image").
-/// The tile shows the name below it, so it is not repeated here; on small
-/// tiles (phones) it would not fit.
+/// Shown in the image area when an item's image cannot be loaded: a neutral
+/// image icon, the same for every item (spec menu-catalog, "Image cannot be
+/// loaded"). The tile shows the name below it, so it is not repeated here.
 class ItemPlaceholder extends StatelessWidget {
   const ItemPlaceholder({super.key, required this.item});
 
@@ -184,7 +279,11 @@ class ItemPlaceholder extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       alignment: Alignment.center,
       child: FittedBox(
-        child: Icon(Icons.image_outlined, size: 40, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        child: Icon(
+          Icons.image_outlined,
+          size: 40,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }

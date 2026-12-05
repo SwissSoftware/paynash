@@ -71,7 +71,7 @@ jobs:
       - name: Configure a throwaway hosted setup
         run: |
           cat > .env <<ENV
-          POS_CLOUD_DOMAIN=paynash.test
+          POS_CLOUD_DOMAIN=paynesh.test
           POS_ACME_EMAIL=ci@example.com
           POS_CADDY_GLOBAL=local_certs
           POS_PG_ADMIN_PASSWORD=$(openssl rand -hex 24)

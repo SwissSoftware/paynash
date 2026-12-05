@@ -15,7 +15,7 @@ A logged-in waiter SHALL be able to build an order and send it in one step. Whil
 
 #### Scenario: Order screen resets after sending
 - **WHEN** the order was sent successfully
-- **THEN** the order screen is empty and ready for the next order, and the sent order appears in the order history
+- **THEN** the sent table's open order is empty, the order screen is ready for the next order, open orders of other tables stay, and the sent order appears in the order history
 
 #### Scenario: Follow-up order for the same table
 - **WHEN** guests at table "12" order another "Beer" after their first order was sent
@@ -208,7 +208,7 @@ While `customers` is on, the order history SHALL show the customer name and numb
 - **THEN** the waiter opens the order in the history and issues its invoice without recipient
 
 ### Requirement: Pick a table by group
-While `tables` is on and at least one group has active tables, the table picker SHALL show a tab per such group, in admin order, plus an "All" tab. The table list SHALL show only the tables of the selected group; "All" SHALL show every active table, ungrouped ones included. After sending, the selected tab SHALL stay. Without such groups, the table picker SHALL show all tables without tabs.
+While `tables` is on and at least one group has active tables, the table picker SHALL show a tab per such group, in admin order, plus an "All" tab. The table list SHALL show only the tables of the selected group; "All" SHALL show every active table, ungrouped ones included. A selected tab SHALL only last while the picker is open; which tab the picker opens on is described in "Favorite table group". Without such groups, the table picker SHALL show all tables without tabs.
 
 #### Scenario: Select a group
 - **WHEN** groups "Row 1" (tables "1", "2") and "Row 2" (tables "3", "4") exist and the waiter selects "Row 2"
@@ -227,19 +227,27 @@ While `tables` is on and at least one group has active tables, the table picker 
 - **THEN** the table picker shows all active tables without tabs
 
 #### Scenario: Selected group stays after sending
-- **WHEN** the waiter's favorite is "Row 1", the waiter selects "Row 2", and sends an order for table "3"
+- **WHEN** the waiter's favorite is "Row 2", "Row 2" is selected, and the waiter sends an order for table "3"
 - **THEN** the table picker shows "Row 2" when the waiter opens it for the next order
 
+#### Scenario: Favorite again after sending
+- **WHEN** the waiter's favorite is "Row 1", the waiter selects "Row 2", and sends an order for table "3"
+- **THEN** the table picker shows "Row 1" when the waiter opens it for the next order
+
 ### Requirement: Favorite table group
-Each waiter SHALL be able to mark one group as favorite with one tap in the table picker at any time, also while an order is being built. Setting a favorite SHALL select that group and SHALL NOT change the order being built. The favorite SHALL be stored on the device per user. On app start or login, the table picker SHALL open on the favorite, or on "All" when there is none or it is no longer shown.
+Each waiter SHALL be able to mark one group as favorite with one tap in the table picker at any time, also while an order is being built. Setting a favorite SHALL select that group and SHALL NOT change the order being built. The favorite SHALL be stored on the device per user. Every time the table picker opens, it SHALL open on the favorite, or on "All" without a shown favorite, unless the chosen table is outside it (see "Picker opens on the chosen table's group").
 
 #### Scenario: Open on the favorite
 - **WHEN** a waiter has marked "Row 2" as favorite and starts the app or logs in again
 - **THEN** the table picker opens with "Row 2" selected
 
+#### Scenario: New order opens on the favorite
+- **WHEN** a waiter with favorite "Row 2" has selected the tab "Row 4" in the picker, closed it without picking a table, and taps "Choose table" again
+- **THEN** the table picker opens with "Row 2" selected
+
 #### Scenario: Change the favorite during a shift
 - **WHEN** a waiter with favorite "Row 2" is moved to "Terrace" and marks "Terrace" as favorite
-- **THEN** "Terrace" is selected, and the table picker opens on "Terrace" after the next app start
+- **THEN** "Terrace" is selected, and the table picker opens on "Terrace" for the following orders and after the next app start
 
 #### Scenario: Favorite does not change the draft
 - **WHEN** a waiter has added 2 lines for table "3" and marks another group as favorite
@@ -256,6 +264,10 @@ Each waiter SHALL be able to mark one group as favorite with one tap in the tabl
 #### Scenario: Favorite group deleted
 - **WHEN** a waiter's favorite group was deleted or has no active tables anymore
 - **THEN** the table picker opens on "All"
+
+#### Scenario: No favorite
+- **WHEN** a waiter has no favorite, selects the tab "Row 4", and closes the picker without picking a table
+- **THEN** the table picker opens on "All" the next time
 
 ### Requirement: Chosen table always visible
 While `tables` is on, the order screen SHALL show the chosen table in a single line on all screen sizes: its number, and its name and group if set, or a prompt to choose a table. The group tabs, the favorite star, the table entry field, and the table list SHALL be shown only in the table picker, which opens when the waiter taps this line.
@@ -292,5 +304,109 @@ Picking a table from the list SHALL close the picker, and a typed label SHALL cl
 - **THEN** the order is sent for table "31", the same as when picking it from "Row 3"
 
 #### Scenario: Change the table
-- **WHEN** table "3" is chosen, the waiter has added 2 lines, and taps the table line and picks table "5"
-- **THEN** the table line shows table "5" and the 2 lines stay in the order being built
+- **WHEN** table "3" is chosen, the waiter has added 2 lines, taps the table line, and picks table "5"
+- **THEN** the app asks whether to take the 2 lines along to table "5" or leave them at table "3", as described in "Ask before moving lines to another table"
+
+### Requirement: Open orders kept per table
+The order being built SHALL be kept per table on the waiter's device while the waiter is logged in: switching to another section and back SHALL show it unchanged, and picking a table SHALL show that table's open order. Several tables MAY have an open order at once. The table picker SHALL mark tables with an open order. Open orders SHALL be discarded on logout or when the app is closed, and SHALL NOT be visible on other devices.
+
+#### Scenario: Switch section and come back
+- **WHEN** a waiter has added 2 lines for table "3", opens the order history, and returns to the order screen
+- **THEN** table "3" is still chosen and its 2 lines are shown unchanged
+
+#### Scenario: Return to a parked table
+- **WHEN** table "3" has an open order with 2 lines, the waiter has left it there and switched to table "5", and later picks table "3" again
+- **THEN** the order screen shows table "3" with its 2 lines
+
+#### Scenario: Open orders marked in the picker
+- **WHEN** tables "3" and "7" have open orders with lines and the waiter opens the table picker
+- **THEN** the chips of tables "3" and "7" are marked as having an open order, and the other tables are not
+
+#### Scenario: Sending keeps the other open orders
+- **WHEN** tables "3" and "7" have open orders and the waiter sends the order of table "7"
+- **THEN** only table "7" is cleared, and table "3" keeps its open order
+
+#### Scenario: Logout discards open orders
+- **WHEN** a waiter with an open order for table "3" logs out and logs in again
+- **THEN** no table has an open order
+
+#### Scenario: Without tables
+- **WHEN** `tables` is off and a staff member adds 2 lines, opens another section, and returns
+- **THEN** the 2 lines and the chosen customer, if any, are still in the order being built
+
+#### Scenario: Not shared between devices
+- **WHEN** waiter "Anna" has an open order for table "3" on her phone and waiter "Ben" picks table "3" on his phone
+- **THEN** Ben sees no open order for table "3"
+
+### Requirement: Ask before moving lines to another table
+When the waiter picks or types another table while the chosen table's open order has lines, the app SHALL ask whether to take the lines along to the new table or leave them at the current table. Taking them along SHALL add them, with the order's customer if any, to the new table's open order and clear the current table. Leaving them SHALL keep them at the current table and show the new table's open order. Dismissing the question SHALL change nothing.
+
+#### Scenario: Take the lines along
+- **WHEN** table "3" has 2 lines, the waiter picks table "5", and chooses to take the lines along
+- **THEN** the table line shows table "5" with the 2 lines, and table "3" has no open order
+
+#### Scenario: Leave the lines at the table
+- **WHEN** table "3" has 2 lines, the waiter picks table "5", and chooses to leave the lines at table "3"
+- **THEN** the table line shows table "5" with its own open order, and table "3" keeps its 2 lines
+
+#### Scenario: Take along to a table with an open order
+- **WHEN** table "3" has 1 × "Beer", table "5" has 1 × "Cola", and the waiter picks table "5" and takes the lines along
+- **THEN** table "5" has 1 × "Cola" and 1 × "Beer", and table "3" has no open order
+
+#### Scenario: Dismiss the question
+- **WHEN** table "3" has 2 lines, the waiter picks table "5", and dismisses the question
+- **THEN** table "3" stays chosen with its 2 lines
+
+#### Scenario: No question for an empty order
+- **WHEN** table "3" is chosen without lines and the waiter picks table "5"
+- **THEN** table "5" is chosen without a question
+
+#### Scenario: Lines without a table
+- **WHEN** no table is chosen, the waiter has added 2 lines, and picks table "5"
+- **THEN** the 2 lines are added to table "5"'s open order without a question
+
+### Requirement: Collapsible order on phones
+On screens narrower than 720 pixels, the list of order lines SHALL be collapsible. Collapsed, the order SHALL show only the table line, the customer if customers are on, the number of items, the total, and the send button. The waiter SHALL be able to expand the lines with one tap and collapse them again. The order SHALL start collapsed, adding an item SHALL NOT expand it, and the chosen state SHALL stay while switching tables and sections. Wider screens SHALL keep the lines always visible.
+
+#### Scenario: More products visible
+- **WHEN** a waiter on a phone has an order with 6 lines and the lines are collapsed
+- **THEN** no order lines are shown, the bar shows "6" items and the total, and the menu takes the rest of the screen
+
+#### Scenario: Expand and collapse
+- **WHEN** the waiter taps the collapsed order bar
+- **THEN** the lines are shown and can be changed, and tapping collapse hides them again
+
+#### Scenario: Adding keeps it collapsed
+- **WHEN** the lines are collapsed and the waiter taps the "Cola" tile
+- **THEN** the item count and total update and the lines stay collapsed
+
+#### Scenario: Send while collapsed
+- **WHEN** the lines are collapsed and the waiter taps the send button
+- **THEN** the order is sent as when the lines are shown
+
+#### Scenario: Tablet keeps the lines
+- **WHEN** the screen is 1280 pixels wide
+- **THEN** the order lines are always shown next to the menu, without a collapse control
+
+### Requirement: Picker opens on the chosen table's group
+When the order being built already has a table outside the favorite group, the table picker SHALL open on that table's group, or on "All" when the table has no group, so the chosen table is visible. A chosen table in the favorite group, or a typed label that matches no active table, SHALL open the picker on the favorite.
+
+#### Scenario: Chosen table in another group
+- **WHEN** a waiter with favorite "Row 1" has picked table "3" in "Row 2" and taps the table line to change it
+- **THEN** the table picker opens with "Row 2" selected and table "3" marked as chosen
+
+#### Scenario: Chosen table without group
+- **WHEN** a waiter with favorite "Row 1" has picked table "T9", which has no group, and opens the picker
+- **THEN** the table picker opens on "All"
+
+#### Scenario: Chosen table in the favorite group
+- **WHEN** a waiter with favorite "Row 1" has picked table "2" in "Row 1" and opens the picker
+- **THEN** the table picker opens on "Row 1"
+
+#### Scenario: Typed label without a table
+- **WHEN** a waiter with favorite "Row 1" has typed table "99", which is not a configured table, and opens the picker
+- **THEN** the table picker opens on "Row 1"
+
+#### Scenario: Returning to a parked table
+- **WHEN** a waiter with favorite "Row 1" has an open order for table "3" in "Row 2", has switched to table "1", and opens the picker
+- **THEN** the table picker opens on "Row 1"

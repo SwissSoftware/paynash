@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:paynesh_pos/orders/polling.dart';
 
 import 'support/app_harness.dart';
 
@@ -31,7 +32,9 @@ Future<void> addFacial(WidgetTester tester, int facial) async {
 }
 
 Future<void> openHistory(WidgetTester tester) async {
-  await tester.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('History')));
+  await tester.tap(
+    find.descendant(of: find.byType(NavigationRail), matching: find.text('History')),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -75,8 +78,9 @@ void main() {
       expect(find.text('Order for Laura Meier confirmed'), findsOneWidget);
     });
 
-    testWidgets('when issuing fails the order stays confirmed and the reason is shown',
-        (tester) async {
+    testWidgets('when issuing fails the order stays confirmed and the reason is shown', (
+      tester,
+    ) async {
       final (app, facial, laura) = await start(tester);
       app.backend.salon.settings['street'] = null;
       await pickLaura(tester, laura);
@@ -130,8 +134,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('picker-new-customer')));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byKey(const Key('customer-lastName'))).controller!.text,
-          'Keller');
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('customer-lastName'))).controller!.text,
+        'Keller',
+      );
       await tester.enterText(find.byKey(const Key('customer-firstName')), 'Sara');
       await tester.tap(find.byKey(const Key('customer-save')));
       await tester.pumpAndSettle();
@@ -141,6 +147,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.backend.orders.single['customerName'], 'Sara Keller');
     });
+  });
+
+  testWidgets('without tables the order being built stays when switching sections', (tester) async {
+    // Spec order-taking, "Open orders kept per table", scenario "Without tables".
+    final (app, facial, laura) = await start(tester);
+    final massage = app.backend.addItem(
+      app.backend.categories.first['id'] as int,
+      'Massage',
+      '90.00',
+      durationMin: 45,
+    );
+    await tester.pump(Polling.pollInterval);
+    await tester.pumpAndSettle();
+    await pickLaura(tester, laura);
+    await addFacial(tester, facial);
+    await tester.tap(find.byKey(Key('menu-tile-$massage')));
+    await tester.pump();
+
+    await openHistory(tester);
+    await tester.tap(
+      find.descendant(of: find.byType(NavigationRail), matching: find.text('New order')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Laura Meier (No. 1)'), findsOneWidget);
+    expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
+    expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('order-confirm-only')));
+    await tester.pumpAndSettle();
+    expect(app.backend.orders.single['customerId'], laura);
+    expect(app.backend.orders.single['lines'], hasLength(2));
   });
 
   group('history', () {

@@ -90,15 +90,15 @@ String annaFavoriteKey(FakeBackend b) =>
 
 Finder groupTab(int? id) => find.byKey(Key(id == null ? 'table-group-all' : 'table-group-$id'));
 
-bool tabSelected(WidgetTester tester, int? id) =>
-    tester.widget<ChoiceChip>(groupTab(id)).selected;
+bool tabSelected(WidgetTester tester, int? id) => tester.widget<ChoiceChip>(groupTab(id)).selected;
 
 Finder tableChip(String number) => find.byKey(Key('table-chip-$number'));
 
 List<String> shownChips(WidgetTester tester) => [
-  for (final e in find
-      .byWidgetPredicate((w) => w is ChoiceChip && '${w.key}'.contains('table-chip-'))
-      .evaluate())
+  for (final e
+      in find
+          .byWidgetPredicate((w) => w is ChoiceChip && '${w.key}'.contains('table-chip-'))
+          .evaluate())
     '${e.widget.key}'.replaceAll(RegExp(r"^\[<'table-chip-|'>\]$"), ''),
 ];
 
@@ -131,6 +131,45 @@ String total(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(const Key('order-total'))).data!;
 
 Finder sendButton() => find.byKey(const Key('order-send'));
+
+/// Answers the question asked when the chosen table has lines and another
+/// table is picked: take the lines along, or leave them.
+Future<void> answerSwitch(WidgetTester tester, {required bool takeAlong}) async {
+  expect(find.byKey(const Key('table-switch')), findsOneWidget);
+  await tester.tap(find.byKey(Key(takeAlong ? 'table-switch-take' : 'table-switch-leave')));
+  await tester.pumpAndSettle();
+}
+
+/// Picks the configured table [number] from the picker's chips.
+Future<void> pickTable(WidgetTester tester, String number) async {
+  await openPicker(tester);
+  await tester.tap(tableChip(number));
+  await tester.pumpAndSettle();
+}
+
+/// The item names of the shown draft lines, in order.
+List<String> draftNames(WidgetTester tester) => [
+  for (var i = 0; find.byKey(Key('draft-line-$i')).evaluate().isNotEmpty; i++)
+    tester
+        .widget<Text>(
+          find.descendant(of: find.byKey(Key('draft-line-$i')), matching: find.byType(Text)).first,
+        )
+        .data!,
+];
+
+Future<void> openNewOrder(WidgetTester tester) async {
+  await tester.tap(find.text('New order'));
+  await tester.pumpAndSettle();
+}
+
+/// Phone layout: shows or hides the order lines.
+Future<void> toggleLines(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('order-expand')));
+  await tester.pumpAndSettle();
+}
+
+String itemCount(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const Key('order-count'))).data!;
 
 bool sendEnabled(WidgetTester tester) => tester.widget<FilledButton>(sendButton()).enabled;
 
@@ -230,9 +269,11 @@ void main() {
       // An invalid label keeps the picker open with the error.
       await enterTable(tester, 'T-1');
       expect(pickerOpen(), isTrue);
+      expect(find.text('1 to 10 letters or digits'), findsWidgets);
+      // An unconfirmed label chooses no table.
       await send(tester);
       expect(pickerOpen(), isTrue);
-      expect(find.text('1 to 10 letters or digits'), findsWidgets);
+      expect(find.text('Choose a table'), findsWidgets);
       expect(app.backend.orders, isEmpty);
       await closePicker(tester);
       expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
@@ -310,6 +351,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await enterTable(tester, '14');
+      await answerSwitch(tester, takeAlong: true);
       await send(tester);
 
       expect(app.backend.orderWrites.map((w) => w.key).toSet(), hasLength(2));
@@ -397,11 +439,15 @@ void main() {
       await tester.pumpAndSettle();
 
       await enterTable(tester, '3');
+      await toggleLines(tester);
       for (final id in ids) {
         await tester.scrollUntilVisible(
           find.byKey(Key('menu-tile-$id')),
           100,
-          scrollable: find.descendant(of: find.byType(GridView), matching: find.byType(Scrollable)),
+          scrollable: find.descendant(
+            of: find.byKey(const Key('menu-tiles')),
+            matching: find.byType(Scrollable),
+          ),
         );
         // Fully into view, so the tap does not land on the order panel below.
         await tester.ensureVisible(find.byKey(Key('menu-tile-$id')));
@@ -410,7 +456,7 @@ void main() {
       }
 
       final list = tester.getRect(find.byKey(const Key('draft-lines')));
-      expect(list.height, lessThanOrEqualTo(800 * 0.3));
+      expect(list.height, lessThanOrEqualTo(800 * 0.5));
       final newest = tester.getRect(find.byKey(const Key('draft-line-7')));
       expect(newest.top, greaterThanOrEqualTo(list.top));
       expect(newest.bottom, lessThanOrEqualTo(list.bottom + 0.5));
@@ -426,7 +472,7 @@ void main() {
 
       expect(find.byKey(const Key('draft-lines')), findsNothing);
       expect(
-        tester.getSize(find.byType(GridView)).height,
+        tester.getSize(find.byKey(const Key('menu-tiles'))).height,
         greaterThan(tester.getSize(find.byKey(const Key('order-panel'))).height),
       );
     });
@@ -484,7 +530,8 @@ void main() {
       expect(shownChips(tester), ['1', '2']);
     });
 
-    testWidgets('the selected group stays after sending', (tester) async {
+    testWidgets('the next order opens on the favorite again after sending', (tester) async {
+      // Spec order-taking, "Favorite again after sending".
       final rows = _Rows();
       final (app, menu) = await start(tester, setup: rows.addTo);
       await favoriteTab(tester, rows.row1);
@@ -496,8 +543,35 @@ void main() {
 
       expect(app.backend.orders.single['tableLabel'], '3');
       await openPicker(tester);
+      expect(tabSelected(tester, rows.row1), isTrue);
+      expect(shownChips(tester), ['1', '2']);
+    });
+
+    testWidgets('a new order opens on the favorite, not on the last selected tab', (tester) async {
+      // Spec order-taking, "New order opens on the favorite".
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await favoriteTab(tester, rows.row2);
+      await selectTab(tester, rows.row3);
+
+      await closePicker(tester);
+      expect(tableLineLabel(tester), 'Choose table');
+      await openPicker(tester);
+
       expect(tabSelected(tester, rows.row2), isTrue);
       expect(shownChips(tester), ['3', '4']);
+    });
+
+    testWidgets('without a favorite the picker opens on "All"', (tester) async {
+      // Spec order-taking, "No favorite".
+      final rows = _Rows();
+      await start(tester, setup: rows.addTo);
+      await selectTab(tester, rows.row3);
+
+      await closePicker(tester);
+      await openPicker(tester);
+
+      expect(tabSelected(tester, null), isTrue);
     });
 
     testWidgets('opens on the stored favorite', (tester) async {
@@ -518,9 +592,7 @@ void main() {
       expect(await storedFavorite(app, 'anna'), rows.row2);
     });
 
-    testWidgets('the star sets the favorite, which applies on the next app start', (
-      tester,
-    ) async {
+    testWidgets('the star sets the favorite, which applies on the next app start', (tester) async {
       final rows = _Rows();
       final (app, _) = await start(tester, setup: rows.addTo);
       await selectTab(tester, rows.row3);
@@ -550,10 +622,7 @@ void main() {
       expect(tabSelected(tester, rows.row3), isTrue);
       expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
       expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
-      expect(
-        tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text,
-        '3',
-      );
+      expect(tester.widget<TextField>(find.byKey(const Key('table-input'))).controller!.text, '3');
       await send(tester);
       expect(app.backend.orders.single['tableLabel'], '3');
       expect(app.backend.orders.single['lines'], hasLength(2));
@@ -635,38 +704,40 @@ void main() {
       ('phone', const Size(400, 800)),
       ('tablet', const Size(1280, 900)),
     ]) {
-      testWidgets('on a $name the field in the picker is narrow and a typed table of another group is sent', (
-        tester,
-      ) async {
-        final rows = _Rows();
-        final (app, menu) = await start(tester, size: size, setup: rows.addTo);
-        await selectTab(tester, rows.row1);
+      testWidgets(
+        'on a $name the field in the picker is narrow and a typed table of another group is sent',
+        (tester) async {
+          final rows = _Rows();
+          final (app, menu) = await start(tester, size: size, setup: rows.addTo);
+          await selectTab(tester, rows.row1);
 
-        expect(tester.getSize(find.byKey(const Key('table-input'))).width, 110);
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('table-input')),
-            matching: find.byIcon(Icons.table_restaurant),
-          ),
-          findsNothing,
-        );
-        // The tabs sit above the field in the picker.
-        expect(
-          tester.getCenter(groupTab(rows.row1)).dy,
-          lessThan(tester.getCenter(find.byKey(const Key('table-input'))).dy),
-        );
+          expect(tester.getSize(find.byKey(const Key('table-input'))).width, 110);
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('table-input')),
+              matching: find.byIcon(Icons.table_restaurant),
+            ),
+            findsNothing,
+          );
+          // The tabs sit above the field in the picker.
+          expect(
+            tester.getCenter(groupTab(rows.row1)).dy,
+            lessThan(tester.getCenter(find.byKey(const Key('table-input'))).dy),
+          );
 
-        await enterTable(tester, '31');
-        expect(pickerOpen(), isFalse);
-        expect(tableLineLabel(tester), 'Table 31 · Row 3');
-        await tapTile(tester, menu.cola);
-        await send(tester);
+          await enterTable(tester, '31');
+          expect(pickerOpen(), isFalse);
+          expect(tableLineLabel(tester), 'Table 31 · Row 3');
+          await tapTile(tester, menu.cola);
+          await send(tester);
 
-        expect(app.backend.orders.single['tableLabel'], '31');
-        await openPicker(tester);
-        expect(tabSelected(tester, rows.row1), isTrue);
-        expect(tester.takeException(), isNull);
-      });
+          expect(app.backend.orders.single['tableLabel'], '31');
+          // No favorite: the next order opens on "All", not on the last tab.
+          await openPicker(tester);
+          expect(tabSelected(tester, null), isTrue);
+          expect(tester.takeException(), isNull);
+        },
+      );
 
       testWidgets('on a $name a chosen table leaves only the table line', (tester) async {
         final rows = _Rows();
@@ -687,7 +758,8 @@ void main() {
       });
     }
 
-    testWidgets('changing the table keeps the order being built', (tester) async {
+    testWidgets('changing the table asks whether to take the lines along', (tester) async {
+      // Spec order-taking, "Change the table".
       final rows = _Rows();
       final (app, menu) = await start(tester, setup: rows.addTo);
       await selectTab(tester, rows.row2);
@@ -700,6 +772,9 @@ void main() {
       await selectTab(tester, null);
       await tester.tap(tableChip('T9'));
       await tester.pumpAndSettle();
+      expect(find.text('Take along to table T9'), findsOneWidget);
+      expect(find.text('Leave at table 3'), findsOneWidget);
+      await answerSwitch(tester, takeAlong: true);
 
       expect(tableLineLabel(tester), 'Table T9');
       expect(find.byKey(const Key('draft-line-1')), findsOneWidget);
@@ -708,9 +783,7 @@ void main() {
       expect(app.backend.orders.single['lines'], hasLength(2));
     });
 
-    testWidgets('the selected group and the favorite stay when the picker is closed and reopened', (
-      tester,
-    ) async {
+    testWidgets('closing and reopening the picker returns to the starred favorite', (tester) async {
       final rows = _Rows();
       await start(tester, setup: rows.addTo);
       await favoriteTab(tester, rows.row1);
@@ -719,9 +792,11 @@ void main() {
       await closePicker(tester);
       await openPicker(tester);
 
-      expect(tabSelected(tester, rows.row2), isTrue);
-      expect(find.descendant(of: groupTab(rows.row1), matching: find.byIcon(Icons.star)),
-          findsOneWidget);
+      expect(tabSelected(tester, rows.row1), isTrue);
+      expect(
+        find.descendant(of: groupTab(rows.row1), matching: find.byIcon(Icons.star)),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the open picker shows tables added meanwhile', (tester) async {
@@ -777,6 +852,370 @@ void main() {
     });
   });
 
+  group('picker opens on the chosen table\'s group', () {
+    // Spec order-taking, "Picker opens on the chosen table's group".
+    bool chipSelected(WidgetTester tester, String number) =>
+        tester.widget<ChoiceChip>(tableChip(number)).selected;
+
+    /// Starts with "Row 1" as Anna's favorite.
+    Future<(_Rows, _Menu)> startWithFavorite(WidgetTester tester) async {
+      final rows = _Rows();
+      final (_, menu) = await start(
+        tester,
+        setup: (b) {
+          rows.addTo(b);
+          SharedPreferences.setMockInitialValues({annaFavoriteKey(b): rows.row1});
+        },
+      );
+      return (rows, menu);
+    }
+
+    testWidgets('a chosen table in another group opens on its group', (tester) async {
+      final (rows, _) = await startWithFavorite(tester);
+      await selectTab(tester, rows.row2);
+      await tester.tap(tableChip('3'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(tableLine());
+      await tester.pumpAndSettle();
+
+      expect(tabSelected(tester, rows.row2), isTrue);
+      expect(chipSelected(tester, '3'), isTrue);
+    });
+
+    testWidgets('a chosen table without group opens on "All"', (tester) async {
+      await startWithFavorite(tester);
+      await selectTab(tester, null);
+      await tester.tap(tableChip('T9'));
+      await tester.pumpAndSettle();
+
+      await openPicker(tester);
+
+      expect(tabSelected(tester, null), isTrue);
+      expect(chipSelected(tester, 'T9'), isTrue);
+    });
+
+    testWidgets('a chosen table in the favorite group opens on the favorite', (tester) async {
+      final (rows, _) = await startWithFavorite(tester);
+      await pickTable(tester, '2');
+
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row1), isTrue);
+      expect(chipSelected(tester, '2'), isTrue);
+    });
+
+    testWidgets('a typed label without a table opens on the favorite', (tester) async {
+      final (rows, _) = await startWithFavorite(tester);
+      await enterTable(tester, '99');
+      expect(tableLineLabel(tester), 'Table 99');
+
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row1), isTrue);
+    });
+
+    testWidgets('after leaving a parked table for one in the favorite, the favorite opens', (
+      tester,
+    ) async {
+      final (rows, menu) = await startWithFavorite(tester);
+      await selectTab(tester, rows.row2);
+      await tester.tap(tableChip('3'));
+      await tapTile(tester, menu.cola);
+      await selectTab(tester, rows.row1);
+      await tester.tap(tableChip('1'));
+      await tester.pumpAndSettle();
+      await answerSwitch(tester, takeAlong: false);
+      expect(tableLineLabel(tester), 'Table 1 · Row 1');
+
+      await openPicker(tester);
+
+      expect(tabSelected(tester, rows.row1), isTrue);
+      expect(find.byKey(const Key('table-chip-open-3')), findsNothing, reason: 'not in "Row 1"');
+    });
+  });
+
+  group('open orders per table', () {
+    // Spec order-taking, "Open orders kept per table".
+    void tables(FakeBackend b) => b
+      ..addTable('3')
+      ..addTable('5')
+      ..addTable('7');
+
+    testWidgets('an open order stays when switching sections', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+
+      await openHistory(tester);
+      await openNewOrder(tester);
+
+      expect(tableLineLabel(tester), 'Table 3');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+    });
+
+    testWidgets('a parked table shows its order again when picked', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+      await pickTable(tester, '5');
+      await answerSwitch(tester, takeAlong: false);
+      expect(draftNames(tester), isEmpty);
+
+      await pickTable(tester, '3');
+
+      expect(find.byKey(const Key('table-switch')), findsNothing);
+      expect(tableLineLabel(tester), 'Table 3');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+    });
+
+    testWidgets('tables with an open order are marked in the picker', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await pickTable(tester, '7');
+      await answerSwitch(tester, takeAlong: false);
+      await tapTile(tester, menu.beer);
+      await tapTile(tester, menu.beer);
+
+      await openPicker(tester);
+
+      Finder marker(String n) => find.byKey(Key('table-chip-open-$n'));
+      expect(find.descendant(of: marker('3'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: marker('7'), matching: find.text('2')), findsOneWidget);
+      expect(marker('5'), findsNothing);
+    });
+
+    testWidgets('sending keeps the other open orders', (tester) async {
+      final (app, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+      await pickTable(tester, '7');
+      await answerSwitch(tester, takeAlong: false);
+      await tapTile(tester, menu.pizza);
+
+      await send(tester);
+
+      expect(app.backend.orders.single['tableLabel'], '7');
+      expect(app.backend.orders.single['lines'], hasLength(1));
+      expect(tableLineLabel(tester), 'Choose table');
+      expect(draftNames(tester), isEmpty);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-chip-open-3')), findsOneWidget);
+      expect(find.byKey(const Key('table-chip-open-7')), findsNothing);
+      await tester.tap(tableChip('3'));
+      await tester.pumpAndSettle();
+      expect(draftNames(tester), ['Cola', 'Beer']);
+    });
+
+    testWidgets('logout discards open orders', (tester) async {
+      final (app, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+
+      await app.logout();
+      await app.login('anna', '4711');
+
+      expect(tableLineLabel(tester), 'Choose table');
+      expect(draftNames(tester), isEmpty);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-chip-open-3')), findsNothing);
+    });
+  });
+
+  group('ask before moving lines to another table', () {
+    // Spec order-taking, "Ask before moving lines to another table".
+    void tables(FakeBackend b) => b
+      ..addTable('3')
+      ..addTable('5');
+
+    testWidgets('take the lines along', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+
+      await pickTable(tester, '5');
+      await answerSwitch(tester, takeAlong: true);
+
+      expect(tableLineLabel(tester), 'Table 5');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-chip-open-3')), findsNothing);
+      expect(find.byKey(const Key('table-chip-open-5')), findsOneWidget);
+    });
+
+    testWidgets('leave the lines at the table', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+
+      await pickTable(tester, '5');
+      await answerSwitch(tester, takeAlong: false);
+
+      expect(tableLineLabel(tester), 'Table 5');
+      expect(draftNames(tester), isEmpty);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-chip-open-3')), findsOneWidget);
+    });
+
+    testWidgets('take along to a table with an open order', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '5');
+      await tapTile(tester, menu.cola);
+      await pickTable(tester, '3');
+      await answerSwitch(tester, takeAlong: false);
+      await tapTile(tester, menu.beer);
+
+      await pickTable(tester, '5');
+      await answerSwitch(tester, takeAlong: true);
+
+      expect(tableLineLabel(tester), 'Table 5');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+      await openPicker(tester);
+      expect(find.byKey(const Key('table-chip-open-3')), findsNothing);
+    });
+
+    testWidgets('dismissing the question changes nothing', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+
+      await pickTable(tester, '5');
+      expect(find.byKey(const Key('table-switch')), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('table-switch')), findsNothing);
+      expect(tableLineLabel(tester), 'Table 3');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+    });
+
+    testWidgets('no question for an empty order', (tester) async {
+      await start(tester, setup: tables);
+      await pickTable(tester, '3');
+
+      await pickTable(tester, '5');
+
+      expect(find.byKey(const Key('table-switch')), findsNothing);
+      expect(tableLineLabel(tester), 'Table 5');
+    });
+
+    testWidgets('lines without a table go to the picked table without a question', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await tapTile(tester, menu.cola);
+      await tapTile(tester, menu.beer);
+
+      await pickTable(tester, '5');
+
+      expect(find.byKey(const Key('table-switch')), findsNothing);
+      expect(tableLineLabel(tester), 'Table 5');
+      expect(draftNames(tester), ['Cola', 'Beer']);
+    });
+
+    testWidgets('a typed table asks the same question once confirmed', (tester) async {
+      final (_, menu) = await start(tester, setup: tables);
+      await pickTable(tester, '3');
+      await tapTile(tester, menu.cola);
+
+      await openPicker(tester);
+      await tester.enterText(find.byKey(const Key('table-input')), '9');
+      await tester.pump();
+      expect(find.byKey(const Key('table-switch')), findsNothing);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await answerSwitch(tester, takeAlong: false);
+
+      expect(tableLineLabel(tester), 'Table 9');
+      expect(draftNames(tester), isEmpty);
+    });
+  });
+
+  group('collapsible order on phones', () {
+    // Spec order-taking, "Collapsible order on phones".
+    const phone = Size(400, 800);
+
+    Finder menuList() => find.byKey(const Key('menu-tiles'));
+
+    testWidgets('collapsed, only the bar shows and the menu takes the rest', (tester) async {
+      final (_, menu) = await start(tester, size: phone);
+      await enterTable(tester, '3');
+      for (final id in [menu.cola, menu.cola, menu.beer, menu.beer, menu.pizza, menu.pizza]) {
+        await tapTile(tester, id);
+      }
+
+      expect(find.byKey(const Key('draft-lines')), findsNothing);
+      expect(find.byKey(const Key('draft-line-0')), findsNothing);
+      expect(itemCount(tester), '6 items');
+      expect(total(tester), 'CHF 57.00');
+      expect(tableLineLabel(tester), 'Table 3');
+      expect(sendLabel(tester), 'Send (6)');
+      expect(
+        tester.getSize(menuList()).height,
+        greaterThan(tester.getSize(find.byKey(const Key('order-panel'))).height),
+      );
+    });
+
+    testWidgets('the lines expand and collapse with one tap', (tester) async {
+      final (_, menu) = await start(tester, size: phone);
+      await tapTile(tester, menu.pizza);
+
+      await toggleLines(tester);
+      expect(find.byKey(const Key('draft-lines')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('line-inc-0')));
+      await tester.pump();
+      expect(itemCount(tester), '2 items');
+
+      await toggleLines(tester);
+      expect(find.byKey(const Key('draft-lines')), findsNothing);
+    });
+
+    testWidgets('adding an item keeps the lines collapsed', (tester) async {
+      final (_, menu) = await start(tester, size: phone);
+      await tapTile(tester, menu.cola);
+
+      expect(find.byKey(const Key('draft-lines')), findsNothing);
+      expect(itemCount(tester), '1 item');
+      expect(total(tester), 'CHF 4.50');
+    });
+
+    testWidgets('sending works while collapsed', (tester) async {
+      final (app, menu) = await start(tester, size: phone);
+      await enterTable(tester, '3');
+      await tapTile(tester, menu.cola);
+
+      await send(tester);
+
+      expect(app.backend.orders.single['tableLabel'], '3');
+      expect(find.byKey(const Key('draft-lines')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the expanded state stays while switching sections', (tester) async {
+      final (_, menu) = await start(tester, size: phone);
+      await tapTile(tester, menu.cola);
+      await toggleLines(tester);
+
+      await openHistory(tester);
+      await openNewOrder(tester);
+
+      expect(find.byKey(const Key('draft-lines')), findsOneWidget);
+    });
+
+    testWidgets('a tablet keeps the lines without a collapse control', (tester) async {
+      final (_, menu) = await start(tester);
+      await tapTile(tester, menu.cola);
+
+      expect(find.byKey(const Key('order-expand')), findsNothing);
+      expect(find.byKey(const Key('draft-line-0')), findsOneWidget);
+    });
+  });
+
   group('phone navigation', () {
     Finder destinations() => find.descendant(
       of: find.byType(NavigationBar),
@@ -799,7 +1238,10 @@ void main() {
       await tester.tap(find.text('Tables'));
       await tester.pumpAndSettle();
 
-      expect(find.descendant(of: find.byType(AppBar), matching: find.text('Tables')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Tables')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });
